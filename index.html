@@ -1,0 +1,1945 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <!-- 防快取機制 -->
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
+    
+    <title>悟Coffee - 烘焙甜點預訂</title>
+    
+    <!-- 引入 LINE LIFF SDK -->
+    <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+    
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- 引入 Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Google Fonts: Noto Sans TC -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Noto Sans TC"', 'sans-serif'],
+                    },
+                    colors: {
+                        muji: {
+                            bg: '#FBFBF9',
+                            text: '#4A4036',
+                            border: '#E8E4DF',
+                            wood: '#D1BFAe',
+                            accent: '#C46D5E',
+                            amber: '#D97736',
+                            soldout: '#9E9E9E'
+                        }
+                    },
+                    boxShadow: {
+                        'muji': '0 2px 10px rgba(0, 0, 0, 0.03)',
+                        'card': '0 4px 20px rgba(0, 0, 0, 0.05)',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* 字體與排版高質感優化 */
+        body { 
+            background-color: #FBFBF9; 
+            color: #4A4036; 
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans TC", sans-serif; 
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            text-rendering: optimizeLegibility;
+            letter-spacing: 0.03em;
+            line-height: 1.6;
+            -webkit-tap-highlight-color: transparent; 
+        }
+        
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        .loader { border: 3px solid #E8E4DF; border-top: 3px solid #D1BFAe; border-radius: 50%; width: 24px; height: 24px; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        
+        .sold-out-overlay { background: rgba(251, 251, 249, 0.7); backdrop-filter: blur(2px); }
+        
+        /* 改善 Modal 滾動體驗 */
+        .modal-scrollable-content { overscroll-behavior: contain; }
+    </style>
+</head>
+<body class="bg-muji-bg min-h-screen pb-24">
+
+    <!-- 全域 Toast 提示框元件 -->
+    <div id="toast-container" class="fixed top-5 left-1/2 transform -translate-x-1/2 z-[9999] flex flex-col gap-2 w-11/12 max-w-sm pointer-events-none"></div>
+
+    <!-- 全域 Loading 遮罩 -->
+    <div id="global-loading" class="fixed inset-0 bg-muji-bg z-[9998] flex flex-col items-center justify-center transition-opacity duration-300">
+        <div class="loader mb-4 w-10 h-10 border-4"></div>
+        <p class="text-muji-text tracking-widest text-sm">系統載入中...</p>
+    </div>
+
+    <!-- 第一層：最頂端導覽列 Navbar -->
+    <header id="main-header" class="bg-white border-b border-muji-border sticky top-0 z-30 shadow-muji transition-all duration-300">
+        <div class="max-w-3xl mx-auto px-4 h-16 flex items-center justify-between relative">
+            <button onclick="openNoticeModal()" class="text-stone-500 hover:text-muji-text text-sm flex items-center gap-1.5 font-medium transition-colors">
+                <i class="fa-regular fa-circle-question text-base"></i> <span>訂購說明</span>
+            </button>
+            <div id="logo-trigger" class="cursor-pointer flex items-center justify-center h-full select-none absolute left-1/2 -translate-x-1/2">
+                <img src="logo.png" alt="悟Coffee" class="h-10 object-contain drop-shadow-sm" onerror="this.src='https://placehold.co/120x40/FBFBF9/4A4036?text=SATORI'">
+            </div>
+            <div class="relative flex justify-end">
+                <button onclick="goToStep(2)" class="text-muji-text text-xl relative p-1 transition-transform hover:scale-110">
+                    <i class="fa-solid fa-basket-shopping"></i>
+                    <span id="nav-cart-badge" class="absolute -top-1 -right-2 bg-muji-wood text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full hidden">0</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 第二層：常駐提醒 -->
+    <div id="notice-bar" class="bg-stone-100 text-stone-600 text-xs py-2.5 px-4 tracking-wide border-b border-muji-border hidden whitespace-pre-wrap w-full transition-all duration-300"></div>
+
+    <!-- 第三層：動態特價活動看板 -->
+    <div id="promo-bar" class="bg-amber-50 text-muji-amber text-sm font-medium py-2 px-4 tracking-wide border-b border-amber-100 hidden whitespace-pre-wrap shadow-inner w-full"></div>
+
+    <main class="max-w-3xl mx-auto px-4 mt-4 relative">
+        <!-- 步驟 1：商品選單頁 -->
+        <section id="step-1" class="block animate-fade-in">
+            <div class="sticky top-16 z-20 bg-muji-bg pt-2 pb-4 -mx-4 px-4 shadow-[0_8px_10px_-10px_rgba(0,0,0,0.1)] relative">
+                <button id="tab-left-arrow" onclick="scrollTabs(-100)" class="absolute left-0 top-1/2 -translate-y-1/2 z-30 hidden bg-gradient-to-r from-muji-bg via-muji-bg to-transparent pl-2 pr-6 h-full items-center text-stone-400 hover:text-muji-text transition-colors">
+                    <i class="fa-solid fa-chevron-left text-sm drop-shadow-md"></i>
+                </button>
+                <div id="category-tabs" onscroll="updateTabArrows()" class="flex gap-3 overflow-x-auto hide-scrollbar snap-x relative z-20 scroll-smooth"></div>
+                <button id="tab-right-arrow" onclick="scrollTabs(100)" class="absolute right-0 top-1/2 -translate-y-1/2 z-30 hidden bg-gradient-to-l from-muji-bg via-muji-bg to-transparent pr-2 pl-6 h-full items-center text-stone-400 hover:text-muji-text transition-colors">
+                    <i class="fa-solid fa-chevron-right text-sm drop-shadow-md"></i>
+                </button>
+            </div>
+            <div id="product-list" class="flex flex-col gap-5 mt-2"></div>
+        </section>
+
+        <!-- 步驟 2：購物車確認頁 -->
+        <section id="step-2" class="hidden animate-fade-in">
+            <div class="flex items-center justify-between mb-6 border-b border-muji-border pb-4 mt-2">
+                <button onclick="goToStep(1)" class="text-muji-text hover:text-muji-wood transition-colors flex items-center gap-2 text-sm font-medium">
+                    <i class="fa-solid fa-arrow-left"></i> 返回選購
+                </button>
+                <h2 class="text-lg font-bold tracking-widest text-center flex-1">購物車確認</h2>
+                <div class="w-20"></div>
+            </div>
+            
+            <div id="cart-items-container" class="bg-white rounded-xl border border-muji-border p-4 shadow-card mb-6"></div>
+
+            <div class="bg-white rounded-xl border border-muji-border p-5 shadow-card mb-6 space-y-5">
+                <h3 class="text-sm font-bold text-stone-800 border-l-4 border-muji-wood pl-2.5">配送方式</h3>
+                <div class="grid grid-cols-2 gap-3 text-sm">
+                    <label class="flex items-center gap-2 p-3 border rounded-lg cursor-pointer hover:bg-stone-50 transition-colors border-stone-200">
+                        <input type="radio" name="shipping-type" value="pickup" checked onchange="updateCheckoutCalculation()" class="text-muji-wood focus:ring-muji-wood">
+                        <span class="font-medium text-stone-700">🏪 自取</span>
+                    </label>
+                    <label class="flex items-center gap-2 p-3 border rounded-lg cursor-pointer hover:bg-stone-50 transition-colors border-stone-200">
+                        <input type="radio" name="shipping-type" value="ambient" onchange="updateCheckoutCalculation()" class="text-muji-wood focus:ring-muji-wood">
+                        <span class="font-medium text-stone-700">📦 常溫 ($150)</span>
+                    </label>
+                    <label class="flex items-center gap-2 p-3 border rounded-lg cursor-pointer hover:bg-stone-50 transition-colors border-stone-200">
+                        <input type="radio" name="shipping-type" value="chilled" onchange="updateCheckoutCalculation()" class="text-muji-wood focus:ring-muji-wood">
+                        <span class="font-medium text-stone-700">❄️ 冷藏 ($160)</span>
+                    </label>
+                    <label class="flex items-center gap-2 p-3 border rounded-lg cursor-pointer hover:bg-stone-50 transition-colors border-stone-200">
+                        <input type="radio" name="shipping-type" value="frozen" onchange="updateCheckoutCalculation()" class="text-muji-wood focus:ring-muji-wood">
+                        <span class="font-medium text-stone-700">🧊 冷凍 ($200)</span>
+                    </label>
+                </div>
+               <div class="p-3 bg-red-50 border border-red-100 rounded-lg text-center shadow-sm">
+                    <span class="font-bold text-red-600 text-[13px] tracking-wide"><i class="fa-solid fa-truck-fast mr-1"></i> 宅配服務單筆消費滿 NT$ 5,000 即享免運優惠！</span>
+                </div>
+
+                <div id="preorder-deposit-box" class="hidden bg-amber-50/70 p-4 rounded-lg border border-amber-200 space-y-2">
+                    <h4 class="text-xs font-bold text-amber-800 flex items-center gap-1.5"><i class="fa-solid fa-coins"></i> 預購商品付款比例</h4>
+                    <div class="flex gap-4 text-xs font-medium text-stone-700">
+                        <label class="flex items-center gap-1.5 cursor-pointer">
+                            <input type="radio" name="deposit-type" value="full" checked onchange="updateCheckoutCalculation()" class="text-muji-wood focus:ring-muji-wood">
+                            <span>全額支付</span>
+                        </label>
+                        <label class="flex items-center gap-1.5 cursor-pointer">
+                            <input type="radio" name="deposit-type" value="deposit" onchange="updateCheckoutCalculation()" class="text-muji-wood focus:ring-muji-wood">
+                            <span>50% 訂金</span>
+                        </label>
+                    </div>
+                </div>
+                <hr class="border-stone-100 my-2">
+                <h3 class="text-sm font-bold text-stone-800 border-l-4 border-muji-wood pl-2.5">付款方式</h3>
+                <div id="payment-options-container" class="space-y-2 text-sm"></div>
+                <div id="atm-notice" class="bg-stone-50 p-3 rounded-md text-xs text-stone-500 flex items-start gap-2 border border-stone-200">
+                    <i class="fa-solid fa-circle-info text-muji-wood mt-0.5"></i>
+                    <span>送出訂單後，會由官方 LINE 傳送匯款資訊給您。</span>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-xl border border-muji-border p-5 shadow-card mb-6 space-y-2 text-sm text-stone-600">
+                <div class="flex justify-between">
+                    <span>商品小計</span>
+                    <span>NT$ <span id="cart-subtotal">0</span></span>
+                </div>
+                <div id="shipping-fee-row" class="flex justify-between hidden">
+                    <span id="shipping-fee-label">運費</span>
+                    <span>NT$ <span id="cart-shipping">0</span></span>
+                </div>
+                <div id="deposit-row" class="flex justify-between text-muji-amber font-medium hidden">
+                    <span>支付 50% 訂金</span>
+                    <span>NT$ <span id="cart-deposit">0</span></span>
+                </div>
+                <hr class="border-stone-100 my-2">
+                <div class="flex justify-between items-end">
+                    <span class="font-bold text-stone-800">付款總金額</span>
+                    <span class="text-2xl font-bold text-muji-accent">NT$ <span id="cart-final-total">0</span></span>
+                </div>
+            </div>
+
+            <button onclick="goToStep(3)" class="w-full bg-muji-text text-white py-4 rounded-xl tracking-widest font-medium hover:bg-stone-700 transition-colors shadow-md text-base">
+                下一步：填寫資料
+            </button>
+        </section>
+
+        <!-- 步驟 3：自取 / 宅配資料填寫頁 -->
+        <section id="step-3" class="hidden animate-fade-in">
+            <div class="flex items-center justify-between mb-6 border-b border-muji-border pb-4 mt-2">
+                <button onclick="goToStep(2)" class="text-muji-text hover:text-muji-wood transition-colors flex items-center gap-2 text-sm font-medium">
+                    <i class="fa-solid fa-arrow-left"></i> 返回購物車
+                </button>
+                <h2 class="text-lg font-bold tracking-widest text-center flex-1">填寫資料</h2>
+                <div class="w-24"></div>
+            </div>
+
+            <form id="checkout-form" class="bg-white rounded-xl border border-muji-border p-5 shadow-card flex flex-col gap-5">
+                <div>
+                    <label class="block text-xs font-bold text-stone-700 mb-1">訂購者姓名 <span class="text-muji-accent">*</span></label>
+                    <input type="text" id="cust-name" required class="w-full border border-muji-border rounded-lg px-3 py-2.5 focus:outline-none focus:border-muji-wood focus:ring-1 focus:ring-muji-wood transition-shadow bg-stone-50 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-stone-700 mb-1">手機號碼 (09開頭) <span class="text-muji-accent">*</span></label>
+                    <input type="tel" id="cust-phone" pattern="09[0-9]{8}" required placeholder="0912345678" class="w-full border border-muji-border rounded-lg px-3 py-2.5 focus:outline-none focus:border-muji-wood focus:ring-1 focus:ring-muji-wood transition-shadow bg-stone-50 text-sm">
+                </div>
+                <div id="delivery-address-box" class="hidden space-y-3">
+                    <label class="block text-xs font-bold text-stone-700 mb-1">宅配收件地址 <span class="text-muji-accent">*</span></label>
+                    <input type="text" id="cust-address" placeholder="請輸入完整收件地址..." class="w-full border border-muji-border rounded-lg px-3 py-2.5 focus:outline-none focus:border-muji-wood focus:ring-1 focus:ring-muji-wood transition-shadow bg-stone-50 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-stone-700 mb-1">訂購備註 <span class="text-xs text-stone-400 font-normal">(選填)</span></label>
+                    <textarea id="cust-note" rows="2" placeholder="收件人與訂購人不同或其他特殊需求..." class="w-full border border-muji-border rounded-lg px-3 py-2.5 focus:outline-none focus:border-muji-wood focus:ring-1 focus:ring-muji-wood transition-shadow bg-stone-50 text-sm"></textarea>
+                </div>
+
+                <div id="smart-pickup-box" class="bg-stone-50 p-4 rounded-xl border border-stone-200 relative">
+                    <div id="smart-lock-warning" class="hidden bg-red-50 border border-red-200 p-3 rounded-lg mb-4 flex items-start gap-2">
+                        <i class="fa-solid fa-triangle-exclamation text-red-500 mt-0.5"></i>
+                        <div>
+                            <p class="text-xs font-bold text-red-700">取貨規則無交集</p>
+                            <p id="smart-lock-msg" class="text-xs text-red-600 mt-0.5">購物車內包含不同取貨時間的預購商品，請分開結帳</p>
+                        </div>
+                    </div>
+
+                    <h3 class="text-xs font-bold text-muji-text mb-3 flex items-center gap-2"><i class="fa-solid fa-store text-muji-wood"></i> 自取門市與時間</h3>
+                    <div class="flex flex-col gap-4">
+                        <div>
+                            <label class="block text-xs text-stone-500 mb-1">自取門市 <span class="text-muji-accent">*</span></label>
+                            <select id="select-location" onchange="handleLocationChange()" class="w-full border border-muji-border rounded-lg px-3 py-2 bg-white text-sm focus:outline-none focus:border-muji-wood">
+                                <option value="">請選擇門市...</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs text-stone-500 mb-1">自取日期 <span class="text-muji-accent">*</span></label>
+                            <input type="date" id="select-date" onchange="handleDateChange()" disabled class="w-full border border-muji-border rounded-lg px-3 py-2 bg-white text-sm focus:outline-none focus:border-muji-wood disabled:bg-stone-100 disabled:text-stone-400">
+                            <p id="date-hint" class="text-[10px] text-muji-wood mt-1 font-medium"></p>
+                        </div>
+                        <div>
+                            <label class="block text-xs text-stone-500 mb-1">自取時間 <span class="text-muji-accent">*</span></label>
+                            <select id="select-time" disabled onchange="toggleSubmitBtn()" class="w-full border border-muji-border rounded-lg px-3 py-2 bg-white text-sm focus:outline-none focus:border-muji-wood disabled:bg-stone-100 disabled:text-stone-400">
+                                <option value="">請先選擇日期...</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-2">
+                    <div class="bg-stone-100 p-4 rounded-lg text-xs text-stone-600 h-auto mb-3 whitespace-pre-wrap border border-stone-200 w-full leading-relaxed" id="terms-text"></div>
+                    <label class="flex items-start gap-2 cursor-pointer group">
+                        <input type="checkbox" id="agree-terms" onchange="toggleSubmitBtn()" class="mt-0.5 w-4 h-4 text-muji-wood border-stone-300 rounded focus:ring-muji-wood">
+                        <span class="text-xs font-medium text-stone-700 select-none group-hover:text-muji-text transition-colors">我已閱讀並同意上述訂購須知</span>
+                    </label>
+                </div>
+            </form>
+
+            <button id="btn-pre-submit" onclick="showConfirmModal()" disabled class="w-full mt-6 bg-muji-text text-white py-4 rounded-xl tracking-widest font-medium hover:bg-stone-700 transition-colors shadow-md disabled:bg-stone-300 disabled:cursor-not-allowed text-base">
+                確認傳送預訂
+            </button>
+        </section>
+
+        <!-- 步驟 4：預訂成功頁 -->
+        <section id="step-4" class="hidden animate-fade-in text-center pt-10">
+            <div class="w-20 h-20 bg-green-50 rounded-full flex items-center justify-center mx-auto mb-6">
+                <i class="fa-solid fa-check text-4xl text-green-500"></i>
+            </div>
+            <h2 class="text-2xl font-bold tracking-widest text-muji-text mb-2">預訂成功！</h2>
+            <p class="text-stone-500 text-xs mb-6">感謝您的訂購，請截圖保存下方訂單編號</p>
+            <div class="bg-white border border-dashed border-muji-wood rounded-xl p-6 mb-8 inline-block shadow-sm">
+                <span class="block text-xs text-stone-400 mb-1">訂單編號</span>
+                <span id="success-order-id" class="text-3xl font-bold text-muji-text tracking-wider"></span>
+            </div>
+            <p class="text-xs text-stone-400 mb-8 max-w-xs mx-auto">訂單明細已同步發送至您的 LINE 聊天室，請確認查收。</p>
+            <div id="checkout-error-log" class="hidden w-full max-w-md mx-auto p-4 mb-4 text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg whitespace-pre-wrap font-mono break-words text-left"></div>
+            <button id="btn-back-home" onclick="resetApp()" class="w-full bg-stone-200 text-stone-700 py-4 rounded-xl tracking-widest font-medium hover:bg-stone-300 transition-colors hidden text-base">
+                回首頁重新購物
+            </button>
+        </section>
+    </main>
+
+    <!-- 【優化】前台商品詳情彈窗 (Product Detail Modal) 支援整體滾動與完整圖片 -->
+    <div id="product-detail-modal" class="fixed inset-0 bg-black/70 z-[90] hidden flex-col p-4 backdrop-blur-sm animate-fade-in overflow-y-auto">
+        <!-- 利用 m-auto 達到在內容較少時完美置中，內容超出時也能自由滾動整個 Modal 視窗 -->
+        <div class="bg-white rounded-2xl w-full max-w-md shadow-2xl overflow-hidden flex flex-col m-auto my-8 shrink-0 relative">
+            <!-- 大圖區域 (限制最大尺寸，完整呈現不裁切) -->
+            <div class="relative w-full flex justify-center bg-stone-100 shrink-0 border-b border-stone-100">
+                <button onclick="closeModal('product-detail-modal')" class="absolute top-3 right-3 bg-black/40 text-white rounded-full w-8 h-8 flex items-center justify-center z-20 hover:bg-black/60 transition-colors backdrop-blur-sm"><i class="fa-solid fa-xmark"></i></button>
+                <img id="detail-img-main" src="" class="w-full max-w-[400px] h-[400px] object-contain select-none bg-stone-50">
+                
+                <!-- 標籤：右下角圖片計數 -->
+                <div id="detail-img-counter" class="absolute bottom-3 right-3 bg-black/60 text-white text-[10px] font-bold px-2.5 py-1 rounded-full backdrop-blur-sm shadow-sm hidden">1 / 1</div>
+            </div>
+            
+            <!-- 多圖縮圖區 -->
+            <div id="detail-img-thumbs-wrapper" class="hidden bg-white px-4 pt-3 pb-1 border-b border-stone-100 shrink-0">
+                <div id="detail-img-thumbs" class="flex gap-2.5 overflow-x-auto hide-scrollbar snap-x"></div>
+            </div>
+            
+            <!-- 介紹與規格內容區 (移除獨立滾動限制，與整體視窗一起滾動) -->
+            <div class="p-5 space-y-5 flex-1 text-stone-700 text-xs leading-relaxed bg-white">
+                <div>
+                    <h2 id="detail-name" class="text-lg font-bold text-stone-800 tracking-wide mb-1"></h2>
+                    <div id="detail-price-box" class="flex items-baseline gap-2"></div>
+                </div>
+                
+                <div class="text-stone-600 text-[13px] whitespace-pre-wrap leading-loose" id="detail-story"></div>
+                
+                <!-- 卡片化規格區塊 -->
+                <div class="bg-stone-50/80 rounded-xl border border-stone-100 p-4 space-y-3.5 shadow-sm">
+                    <h4 class="font-bold text-stone-800 text-xs border-l-[3px] border-muji-wood pl-2 tracking-wide">商品規格與注意事項</h4>
+                    
+                    <div id="detail-allergens-box" class="flex gap-3 text-xs hidden">
+                        <span class="text-muji-amber mt-0.5 text-sm shrink-0"><i class="fa-solid fa-triangle-exclamation"></i></span>
+                        <div>
+                            <span class="text-stone-400 font-medium block mb-0.5">過敏原提示</span>
+                            <span id="detail-allergens" class="text-stone-700 font-medium"></span>
+                        </div>
+                    </div>
+                    
+                    <div id="detail-storage-box" class="flex gap-3 text-xs hidden">
+                        <span class="text-blue-400 mt-0.5 text-sm shrink-0"><i class="fa-solid fa-temperature-half"></i></span>
+                        <div>
+                            <span class="text-stone-400 font-medium block mb-0.5">保存與食用方式</span>
+                            <span id="detail-storage" class="text-stone-700 font-medium"></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 底部操作列 -->
+            <div class="p-4 bg-white border-t border-stone-100 flex items-center justify-between gap-4 shrink-0 shadow-[0_-4px_10px_rgba(0,0,0,0.02)]">
+                <div class="flex items-center gap-3">
+                    <button onclick="changeDetailModalQty(-1)" class="w-8 h-8 rounded-full bg-stone-100 text-stone-600 flex items-center justify-center font-bold text-base hover:bg-stone-200 transition-colors">-</button>
+                    <span id="detail-modal-qty" class="font-bold text-sm w-5 text-center text-stone-800">1</span>
+                    <button onclick="changeDetailModalQty(1)" class="w-8 h-8 rounded-full bg-muji-wood text-white flex items-center justify-center font-bold text-base hover:bg-[#c2ae9b] transition-colors shadow-sm">+</button>
+                </div>
+                <button id="btn-add-detail-cart" onclick="submitDetailModalCart()" class="flex-1 bg-muji-text text-white py-3 rounded-xl font-bold tracking-wider hover:bg-stone-700 transition-colors text-xs flex items-center justify-center gap-2 shadow-sm">
+                    <i class="fa-solid fa-basket-shopping"></i> 加入購物車
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 專屬訂購說明 Modal -->
+    <div id="notice-modal" class="fixed inset-0 bg-black/60 z-[90] hidden flex-col items-center justify-center p-4 backdrop-blur-sm animate-fade-in">
+        <div class="bg-white rounded-2xl w-full max-w-md shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+            <div class="bg-stone-50 p-4 border-b border-stone-100 flex justify-between items-center shrink-0">
+                <h3 class="font-bold text-sm text-stone-800 tracking-wide"><i class="fa-solid fa-book-open text-muji-wood mr-1.5"></i> 訂購說明與服務規範</h3>
+                <button onclick="closeModal('notice-modal')" class="text-stone-400 hover:text-stone-600 transition-colors"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <div class="p-6 overflow-y-auto text-[13px] text-stone-600 space-y-4 leading-loose modal-scrollable-content" id="notice-modal-body"></div>
+        </div>
+    </div>
+
+    <!-- 底部懸浮購物車提示 -->
+    <div id="bottom-cart-bar" class="fixed bottom-0 left-0 right-0 bg-white border-t border-muji-border p-4 shadow-[0_-4px_15px_rgba(0,0,0,0.06)] transform translate-y-full transition-transform duration-300 z-40 hidden">
+        <div class="max-w-3xl mx-auto flex items-center justify-between">
+            <div class="flex flex-col">
+                <span class="text-[10px] text-stone-400 font-medium">購物車小計</span>
+                <span class="text-lg font-bold text-muji-accent">NT$ <span id="bar-total">0</span></span>
+            </div>
+            <button onclick="goToStep(2)" class="bg-muji-text text-white px-6 py-2.5 rounded-xl text-xs font-bold tracking-wider hover:bg-stone-700 shadow-sm transition-colors">
+                已選 <span id="bar-count">0</span> 件，去結帳 <i class="fa-solid fa-angle-right ml-1"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- 確認訂單 Modal -->
+    <div id="confirm-modal" class="fixed inset-0 bg-black/60 z-50 hidden flex-col items-center justify-center p-4 backdrop-blur-sm animate-fade-in">
+        <div class="bg-white rounded-2xl w-full max-w-md shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            <div class="bg-stone-50 border-b border-stone-100 p-4 text-center">
+                <h3 class="text-base font-bold tracking-widest text-muji-text">訂單資料最後確認</h3>
+            </div>
+            <div class="p-5 overflow-y-auto text-xs text-stone-700 space-y-3 flex-1 hide-scrollbar">
+                <div class="flex justify-between border-b border-stone-50 pb-2"><span class="text-stone-400">姓名</span><span id="conf-name" class="font-bold text-stone-800"></span></div>
+                <div class="flex justify-between border-b border-stone-50 pb-2"><span class="text-stone-400">電話</span><span id="conf-phone" class="font-bold text-stone-800"></span></div>
+                <div class="flex justify-between border-b border-stone-50 pb-2"><span class="text-stone-400">配送方式</span><span id="conf-shipping" class="font-bold text-muji-wood"></span></div>
+                <div id="conf-pickup-details" class="space-y-2">
+                    <div class="flex justify-between border-b border-stone-50 pb-2"><span class="text-stone-400">門市</span><span id="conf-loc" class="font-bold text-muji-wood"></span></div>
+                    <div class="flex justify-between border-b border-stone-50 pb-2"><span class="text-stone-400">日期</span><span id="conf-date" class="font-bold text-muji-wood"></span></div>
+                    <div class="flex justify-between border-b border-stone-50 pb-2"><span class="text-stone-400">時間</span><span id="conf-time" class="font-bold text-muji-wood"></span></div>
+                </div>
+                <div id="conf-address-details" class="hidden border-b border-stone-50 pb-2 flex justify-between">
+                    <span class="text-stone-400">收件地址</span><span id="conf-address" class="font-bold text-right max-w-[200px] break-words text-stone-800"></span>
+                </div>
+                <div class="flex justify-between border-b border-stone-50 pb-2"><span class="text-stone-400">付款方式</span><span id="conf-pay-method" class="font-bold text-muji-amber"></span></div>
+                <div class="flex justify-between border-b border-stone-50 pb-2"><span class="text-stone-400">備註</span><span id="conf-note" class="font-medium text-stone-500 text-right max-w-[200px] break-words">無</span></div>
+                <div class="mt-4 bg-stone-50/80 p-3 rounded-xl border border-stone-100" id="conf-items"></div>
+                <div class="flex justify-between items-end pt-2">
+                    <span class="text-stone-500 font-bold">總計應付金額</span>
+                    <span class="text-xl font-bold text-muji-accent">NT$ <span id="conf-total"></span></span>
+                </div>
+            </div>
+            <div class="p-4 bg-white border-t border-stone-100 flex gap-3 shadow-[0_-4px_10px_rgba(0,0,0,0.02)]">
+                <button onclick="closeModal('confirm-modal')" class="flex-1 bg-white border border-stone-200 text-stone-500 py-3 rounded-xl font-bold tracking-wider hover:bg-stone-50 text-xs transition-colors">❌ 返回修改</button>
+                <button onclick="submitOrder()" id="btn-final-submit" class="flex-1 bg-muji-wood text-white py-3 rounded-xl font-bold tracking-wider hover:bg-[#c2ae9b] flex justify-center items-center gap-2 text-xs transition-colors shadow-sm">🚀 確認傳送</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 管理員密碼 Modal -->
+    <div id="admin-auth-modal" class="fixed inset-0 bg-black/60 z-[60] hidden flex-col items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl w-full max-w-xs p-6 shadow-2xl text-center">
+            <i class="fa-solid fa-lock text-3xl text-stone-300 mb-4"></i>
+            <h3 class="text-sm font-bold mb-4 text-muji-text">管理員驗證</h3>
+            <input type="password" id="admin-pwd" placeholder="請輸入密碼" class="w-full border border-stone-200 rounded-lg px-3 py-2.5 text-center mb-5 focus:outline-none focus:border-muji-wood text-sm bg-stone-50 tracking-widest">
+            <div class="flex gap-2">
+                <button onclick="closeModal('admin-auth-modal')" class="flex-1 bg-stone-100 text-stone-600 py-2.5 rounded-lg text-xs font-bold transition-colors hover:bg-stone-200">取消</button>
+                <button onclick="verifyAdmin()" class="flex-1 bg-muji-text text-white py-2.5 rounded-lg text-xs font-bold transition-colors hover:bg-stone-700 shadow-sm">進入後台</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 管理員後台 -->
+    <section id="admin-panel" class="fixed inset-0 bg-stone-50 z-[100] hidden flex-col overflow-hidden animate-fade-in">
+        <header class="bg-muji-text text-white h-14 flex items-center justify-between px-4 shadow-md shrink-0">
+            <h1 class="font-bold tracking-widest text-sm"><i class="fa-solid fa-gear mr-2"></i>系統管理後台</h1>
+            <div class="flex gap-3">
+                <button onclick="saveAdminSettings()" class="bg-muji-wood hover:bg-[#c2ae9b] px-4 py-1.5 rounded-lg text-xs font-bold shadow transition-colors flex items-center gap-1.5">
+                    <i class="fa-solid fa-cloud-arrow-up"></i> 儲存上傳
+                </button>
+                <button onclick="exitAdmin()" class="bg-white/10 hover:bg-white/20 px-3 py-1.5 rounded-lg text-xs transition-colors"><i class="fa-solid fa-right-from-bracket"></i></button>
+            </div>
+        </header>
+        
+        <div class="flex-1 overflow-y-auto p-4 max-w-3xl mx-auto w-full pb-20">
+            <div class="bg-white p-5 rounded-2xl border border-stone-100 shadow-sm mb-6">
+                <h2 class="text-xs font-bold text-muji-text mb-4 border-l-4 border-muji-wood pl-2">🏪 系統與文字設定</h2>
+                <div class="space-y-4">
+                    <div class="bg-stone-50 p-3.5 rounded-xl border border-stone-100">
+                        <div class="flex justify-between items-center mb-2">
+                            <label class="text-xs font-bold text-stone-600">常駐提示 (置頂一小行)</label>
+                            <select id="admin-notice-align" class="text-xs border border-stone-200 rounded px-2 py-1 outline-none text-stone-600 bg-white">
+                                <option value="text-left">靠左</option><option value="text-center">置中</option><option value="text-right">靠右</option>
+                            </select>
+                        </div>
+                        <textarea id="admin-notice" rows="2" class="w-full border border-stone-200 rounded-lg px-3 py-2 text-xs focus:border-muji-wood outline-none bg-white"></textarea>
+                    </div>
+                    <div class="bg-amber-50/50 p-3.5 rounded-xl border border-amber-100">
+                        <div class="flex justify-between items-center mb-2">
+                            <label class="text-xs font-bold text-amber-700">動態特價看板</label>
+                            <select id="admin-promo-align" class="text-xs border border-amber-200 rounded px-2 py-1 outline-none text-amber-700 bg-white">
+                                <option value="text-left">靠左</option><option value="text-center">置中</option><option value="text-right">靠右</option>
+                            </select>
+                        </div>
+                        <textarea id="admin-promo" rows="2" class="w-full border border-amber-200 rounded-lg px-3 py-2 text-xs focus:border-amber-400 outline-none bg-white placeholder-amber-200" placeholder="留白則隱藏"></textarea>
+                    </div>
+                    <div class="bg-blue-50/30 p-3.5 rounded-xl border border-blue-100">
+                        <div class="flex justify-between items-center mb-2">
+                            <label class="text-xs font-bold text-blue-700">訂購說明 (導覽列彈窗內容)</label>
+                            <select id="admin-guide-align" class="text-xs border border-blue-200 rounded px-2 py-1 outline-none text-blue-700 bg-white">
+                                <option value="text-left">靠左</option><option value="text-center">置中</option><option value="text-right">靠右</option>
+                            </select>
+                        </div>
+                        <textarea id="admin-guide" rows="4" class="w-full border border-blue-200 rounded-lg px-3 py-2 text-xs focus:border-blue-400 outline-none bg-white placeholder-blue-200"></textarea>
+                    </div>
+                    <div class="bg-stone-50 p-3.5 rounded-xl border border-stone-100">
+                        <div class="flex justify-between items-center mb-2">
+                            <label class="text-xs font-bold text-stone-600">結帳前-確認條款 (購物車頁)</label>
+                            <select id="admin-terms-align" class="text-xs border border-stone-200 rounded px-2 py-1 outline-none text-stone-600 bg-white">
+                                <option value="text-left">靠左</option><option value="text-center">置中</option><option value="text-right">靠右</option>
+                            </select>
+                        </div>
+                        <textarea id="admin-terms" rows="4" class="w-full border border-stone-200 rounded-lg px-3 py-2 text-xs focus:border-muji-wood outline-none bg-white placeholder-stone-300"></textarea>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white p-5 rounded-2xl border border-stone-100 shadow-sm mb-6">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-xs font-bold text-muji-text border-l-4 border-muji-wood pl-2">🍰 甜點菜單管理</h2>
+                    <button onclick="openProductEditor()" class="bg-stone-800 text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-stone-700 transition-colors shadow-sm">
+                        <i class="fa-solid fa-plus"></i> 新增商品
+                    </button>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs text-stone-600 whitespace-nowrap">
+                        <thead class="bg-stone-50 text-[11px] text-stone-500 border-b border-stone-200">
+                            <tr>
+                                <th class="px-3 py-2.5 rounded-tl-lg">狀態</th>
+                                <th class="px-3 py-2.5">主圖</th>
+                                <th class="px-3 py-2.5">名稱</th>
+                                <th class="px-3 py-2.5">售價</th>
+                                <th class="px-3 py-2.5 text-right rounded-tr-lg">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="admin-product-tbody" class="divide-y divide-stone-100"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 商品編輯 Modal (強化多圖預覽與排序 - 網址輸入版) -->
+    <div id="product-editor-modal" class="fixed inset-0 bg-black/60 z-[110] hidden flex-col items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl w-full max-w-2xl shadow-2xl flex flex-col max-h-[95vh]">
+            <div class="bg-stone-50 border-b border-stone-200 p-4 flex justify-between items-center shrink-0 rounded-t-2xl">
+                <h3 class="text-sm font-bold text-muji-text" id="editor-title">新增/編輯商品</h3>
+                <button onclick="closeModal('product-editor-modal')" class="text-stone-400 hover:text-stone-600 text-xl transition-colors"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            
+            <div class="p-5 overflow-y-auto flex-1 space-y-6 bg-white" id="editor-form">
+                <input type="hidden" id="edit-id">
+                
+                <!-- 【優化】多圖輸入與排序區塊 (4 張) 網址貼上版 -->
+                <div>
+                    <label class="block text-xs font-bold text-stone-700 mb-2">商品圖片 <span class="text-stone-400 font-normal">(最多 4 張，點擊貼上 Google 雲端網址，首張為主圖)</span></label>
+                    <div class="grid grid-cols-4 gap-3">
+                        <!-- 動態由 JS 渲染四個格子供重新排序使用 -->
+                        <div id="edit-img-slot-0"></div>
+                        <div id="edit-img-slot-1"></div>
+                        <div id="edit-img-slot-2"></div>
+                        <div id="edit-img-slot-3"></div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="col-span-2 sm:col-span-1">
+                        <label class="block text-xs text-stone-500 font-medium mb-1">商品名稱 *</label>
+                        <input type="text" id="edit-name" class="w-full border border-stone-200 rounded-lg px-3 py-2 text-xs focus:border-muji-wood outline-none bg-stone-50">
+                    </div>
+                    <div class="col-span-2 sm:col-span-1">
+                        <label class="block text-xs text-stone-500 font-medium mb-1">種類 *</label>
+                        <input type="text" id="edit-category" class="w-full border border-stone-200 rounded-lg px-3 py-2 text-xs focus:border-muji-wood outline-none bg-stone-50">
+                    </div>
+                    <div class="col-span-1">
+                        <label class="block text-xs text-stone-500 font-medium mb-1">售價 *</label>
+                        <input type="number" id="edit-price" class="w-full border border-stone-200 rounded-lg px-3 py-2 text-xs focus:border-muji-wood outline-none bg-stone-50">
+                    </div>
+                    <div class="col-span-1">
+                        <label class="block text-xs text-stone-500 font-medium mb-1">今日庫存 (留白不限)</label>
+                        <input type="number" id="edit-stock" class="w-full border border-stone-200 rounded-lg px-3 py-2 text-xs focus:border-muji-wood outline-none bg-stone-50">
+                    </div>
+                    
+                    <div class="col-span-2 bg-amber-50/50 p-3 rounded-xl border border-amber-100 flex flex-col gap-3">
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input type="checkbox" id="edit-discount-toggle" onchange="toggleDiscountField()" class="w-4 h-4 text-muji-accent rounded focus:ring-muji-accent">
+                            <span class="text-xs font-bold text-stone-700">啟用活動特價</span>
+                        </label>
+                        <div id="discount-field-container" class="hidden">
+                            <label class="block text-[11px] text-amber-700 font-medium mb-1">特價金額</label>
+                            <input type="number" id="edit-discount-price" class="w-full border border-amber-200 rounded-lg px-3 py-2 text-xs focus:border-amber-400 outline-none bg-white">
+                        </div>
+                    </div>
+
+                    <div class="col-span-2 sm:col-span-1">
+                        <label class="block text-xs text-stone-500 font-medium mb-1">特殊標籤 1 (橘)</label>
+                        <input type="text" id="edit-tag" class="w-full border border-stone-200 rounded-lg px-3 py-2 text-xs focus:border-muji-wood outline-none bg-stone-50">
+                    </div>
+                    <div class="col-span-2 sm:col-span-1">
+                        <label class="block text-xs text-stone-500 font-medium mb-1">特殊標籤 2 (紅)</label>
+                        <input type="text" id="edit-tag2" class="w-full border border-stone-200 rounded-lg px-3 py-2 text-xs focus:border-muji-wood outline-none bg-stone-50">
+                    </div>
+                    <div class="col-span-2">
+                        <label class="block text-xs text-stone-500 font-medium mb-1">列表簡述 (外層小字)</label>
+                        <textarea id="edit-desc" rows="2" class="w-full border border-stone-200 rounded-lg px-3 py-2 text-xs focus:border-muji-wood outline-none bg-stone-50"></textarea>
+                    </div>
+                    <div class="col-span-2">
+                        <label class="block text-xs text-stone-500 font-medium mb-1">風味/品牌完整故事 (Modal 內呈現)</label>
+                        <textarea id="edit-full-story" rows="3" placeholder="例如：選用日本昭和薄力粉、法國伊斯尼鮮奶油..." class="w-full border border-stone-200 rounded-lg px-3 py-2 text-xs focus:border-muji-wood outline-none bg-stone-50"></textarea>
+                    </div>
+                    <div class="col-span-2 sm:col-span-1">
+                        <label class="block text-xs text-stone-500 font-medium mb-1">過敏原提示</label>
+                        <input type="text" id="edit-allergens" placeholder="例如：本產品含蛋、牛奶" class="w-full border border-stone-200 rounded-lg px-3 py-2 text-xs focus:border-muji-wood outline-none bg-stone-50">
+                    </div>
+                    <div class="col-span-2 sm:col-span-1">
+                        <label class="block text-xs text-stone-500 font-medium mb-1">保存與食用方式</label>
+                        <input type="text" id="edit-storage" placeholder="例如：冷藏保存 3 天" class="w-full border border-stone-200 rounded-lg px-3 py-2 text-xs focus:border-muji-wood outline-none bg-stone-50">
+                    </div>
+
+                    <div class="col-span-2">
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input type="checkbox" id="edit-active" onchange="toggleActiveText(this.checked)" class="w-4 h-4 text-green-500 rounded focus:ring-green-500">
+                            <span class="text-xs font-bold text-stone-700">商品狀態：<span id="edit-active-text" class="text-green-600">上架中</span></span>
+                        </label>
+                    </div>
+                    <div class="col-span-2 mt-1 bg-blue-50/50 p-3 rounded-xl border border-blue-100">
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input type="checkbox" id="edit-is-preorder" onchange="handlePreorderToggle()" class="w-4 h-4 text-blue-500 rounded focus:ring-blue-500">
+                            <span class="text-xs font-bold text-stone-700">設為預購商品 (須指定取貨日期與時間)</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="border-t border-stone-200 pt-5 mt-2">
+                    <h4 class="text-xs font-bold text-muji-text mb-1 border-l-4 border-muji-wood pl-2">📍 取貨規則設定 (必填)</h4>
+                    <p class="text-[11px] text-stone-400 mb-4">勾選支援地點，並設定該地點可取貨的星期與時間。</p>
+                    
+                    <div class="flex gap-4 mb-4">
+                        <label class="flex items-center gap-1.5 cursor-pointer bg-stone-50 px-3 py-2 rounded-lg border border-stone-200">
+                            <input type="checkbox" value="福建店" onchange="toggleLocationRules('福建店', this.checked)" class="loc-cb w-4 h-4 text-muji-wood rounded focus:ring-muji-wood border-stone-300">
+                            <span class="text-xs font-bold text-stone-700">福建店</span>
+                        </label>
+                        <label class="flex items-center gap-1.5 cursor-pointer bg-stone-50 px-3 py-2 rounded-lg border border-stone-200">
+                            <input type="checkbox" value="建豐店工作室" onchange="toggleLocationRules('建豐店工作室', this.checked)" class="loc-cb w-4 h-4 text-muji-wood rounded focus:ring-muji-wood border-stone-300">
+                            <span class="text-xs font-bold text-stone-700">建豐店工作室</span>
+                        </label>
+                    </div>
+                    <div id="rules-container" class="space-y-4"></div>
+                </div>
+            </div>
+            
+            <div class="p-4 bg-stone-50 border-t border-stone-200 flex justify-end gap-3 shrink-0 rounded-b-2xl">
+                <button onclick="closeModal('product-editor-modal')" class="px-5 py-2.5 bg-white border border-stone-200 text-stone-600 font-bold rounded-xl text-xs hover:bg-stone-50 transition-colors">取消</button>
+                <button onclick="saveProductToMemory()" class="px-5 py-2.5 bg-muji-text text-white font-bold rounded-xl text-xs hover:bg-stone-700 transition-colors shadow-sm">確認儲存</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 刪除確認 Modal -->
+    <div id="delete-confirm-modal" class="fixed inset-0 bg-black/60 z-[120] hidden flex-col items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl w-full max-w-xs p-6 shadow-2xl text-center">
+            <i class="fa-solid fa-triangle-exclamation text-3xl text-red-500 mb-4"></i>
+            <h3 class="text-sm font-bold mb-5 text-muji-text">確定要刪除此商品嗎？</h3>
+            <input type="hidden" id="delete-target-id">
+            <div class="flex gap-2 text-xs font-bold">
+                <button onclick="closeModal('delete-confirm-modal')" class="flex-1 bg-stone-100 text-stone-600 py-2.5 rounded-xl hover:bg-stone-200 transition-colors">取消</button>
+                <button onclick="confirmDeleteProduct()" class="flex-1 bg-red-500 text-white py-2.5 rounded-xl hover:bg-red-600 transition-colors shadow-sm">確定刪除</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 圖片網址輸入 Modal (取代原生 prompt) -->
+    <div id="url-input-modal" class="fixed inset-0 bg-black/60 z-[130] hidden flex-col items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl w-full max-w-sm p-6 shadow-2xl text-center">
+            <h3 class="text-sm font-bold mb-2 text-muji-text">輸入圖片網址</h3>
+            <p class="text-[10px] text-stone-500 mb-5">支援 Google 雲端硬碟連結或一般圖片網址</p>
+            <input type="hidden" id="url-input-index">
+            <input type="url" id="url-input-field" placeholder="請貼上圖片網址 (https://...)" class="w-full border border-stone-200 rounded-lg px-3 py-2.5 text-xs mb-5 focus:outline-none focus:border-muji-wood bg-stone-50 transition-colors">
+            <div class="flex gap-2 text-xs font-bold">
+                <button onclick="closeModal('url-input-modal')" class="flex-1 bg-stone-100 text-stone-600 py-2.5 rounded-xl hover:bg-stone-200 transition-colors">取消</button>
+                <button onclick="confirmUrlInput()" class="flex-1 bg-muji-wood text-white py-2.5 rounded-xl hover:bg-[#c2ae9b] transition-colors shadow-sm">確定</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const GAS_API_URL = 'https://script.google.com/macros/s/AKfycbzZoyIi_CNjuiplqm8rojmYoefBIK_PBeC1KOf16pNLfzEt_bnp46j6e0bXeMr_oGWo/exec';
+        const LIFF_ID = '2010758821-jkwp7JWo';
+        const ADMIN_PWD = '8888';
+        const AVAILABLE_DAYS = [0, 1, 2, 3, 4, 5]; 
+        const WEEK_NAMES = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
+        const WEEKDAY_TIMES = ['09:30-10:30', '10:30-11:30', '11:30-12:30', '12:30-13:30', '13:30-14:30', '14:30-15:30', '15:30-16:30'];
+        const SUNDAY_TIMES = ['09:30-10:30', '10:30-11:30', '11:30-12:30', '12:30-13:30', '13:30-14:00'];
+
+        let appData = {
+            config: { notice: '', noticeAlign: 'text-center', promo: '', promoAlign: 'text-center', terms: '', termsAlign: 'text-left', guide: '', guideAlign: 'text-left' },
+            products: []
+        };
+        let cart = {};
+        let currentCategory = '全部甜點';
+        let isLiffReady = false;
+        let clickCount = 0;
+        let clickTimer = null;
+        let editorPreorderData = {};
+        
+        let currentDetailProduct = null;
+        let currentDetailQty = 1;
+        let currentDetailImageIndex = 0;
+        
+        // 後台編輯器 4 張圖片暫存陣列 (現為存儲 URL)
+        let editorImages = ['', '', '', ''];
+
+        window.addEventListener('resize', updateTabArrows);
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            initAdminTrigger();
+            showLoading(true);
+
+            const timer = setTimeout(() => {
+                if(!appData.products || appData.products.length === 0) {
+                    appData = getMockData();
+                    renderApp();
+                }
+                showLoading(false);
+            }, 3000);
+
+            try {
+                if (typeof liff !== 'undefined' && LIFF_ID) {
+                    await liff.init({ liffId: LIFF_ID });
+                    isLiffReady = true;
+                }
+            } catch (err) { console.warn("LIFF 初始化異常:", err); }
+
+            await fetchData();
+            clearTimeout(timer);
+            showLoading(false);
+        });
+
+        async function fetchData() {
+            const cachedData = localStorage.getItem('wucafe_menu_cache');
+            let hasValidCache = false;
+
+            if (cachedData) {
+                try {
+                    const parsed = JSON.parse(cachedData);
+                    if (parsed && parsed.products && parsed.products.length > 0) {
+                        appData = parsed;
+                        if(appData.config && typeof appData.config.guide === 'undefined') {
+                            appData.config.guide = appData.config.terms;
+                            appData.config.guideAlign = appData.config.termsAlign;
+                        }
+                        renderApp();
+                        hasValidCache = true;
+                    }
+                } catch(e) { console.warn("快取解析失敗"); }
+            }
+
+            try {
+                const res = await fetch(`${GAS_API_URL}?t=${new Date().getTime()}`);
+                if (!res.ok) throw new Error(`HTTP 錯誤碼: ${res.status}`);
+                const data = JSON.parse(await res.text());
+
+                if (data && data.status === 'success') {
+                    appData = data.data;
+                    if(appData.config && typeof appData.config.guide === 'undefined') {
+                        appData.config.guide = appData.config.terms;
+                        appData.config.guideAlign = appData.config.termsAlign;
+                    }
+                    localStorage.setItem('wucafe_menu_cache', JSON.stringify(appData));
+                    renderApp();
+                } else throw new Error("後端資料異常");
+            } catch (err) {
+                console.error("背景同步失敗:", err);
+                if (!hasValidCache) {
+                    showToast("連線失敗，載入預設菜單", "warning");
+                    appData = getMockData();
+                    renderApp();
+                }
+            }
+        }
+
+        function renderApp() {
+            renderNotices();
+            renderCategories();
+            renderProducts();
+            
+            const termsBox = document.getElementById('terms-text');
+            termsBox.innerHTML = appData.config.terms || '';
+            termsBox.classList.remove('text-left', 'text-center', 'text-right');
+            termsBox.classList.add(appData.config.termsAlign || 'text-left');
+
+            const guideBox = document.getElementById('notice-modal-body');
+            guideBox.innerHTML = appData.config.guide || (appData.config.terms || '尚無訂購說明內容');
+            guideBox.classList.remove('text-left', 'text-center', 'text-right');
+            guideBox.classList.add(appData.config.guideAlign || 'text-left');
+        }
+
+        function openNoticeModal() {
+            document.getElementById('notice-modal').classList.remove('hidden');
+            document.getElementById('notice-modal').classList.add('flex');
+        }
+
+        function renderNotices() {
+            const noticeBar = document.getElementById('notice-bar');
+            if (appData.config.notice) {
+                noticeBar.innerHTML = appData.config.notice;
+                noticeBar.className = `bg-stone-50 text-stone-600 text-xs py-2.5 px-4 tracking-wide border-b border-muji-border whitespace-pre-wrap w-full transition-all duration-300 block ${appData.config.noticeAlign || 'text-center'}`;
+            } else { noticeBar.classList.add('hidden'); noticeBar.classList.remove('block'); }
+
+            const promoBar = document.getElementById('promo-bar');
+            if (appData.config.promo) {
+                promoBar.innerHTML = appData.config.promo;
+                promoBar.className = `bg-amber-50 text-amber-700 text-[13px] font-bold py-2.5 px-4 tracking-wider border-b border-amber-100 whitespace-pre-wrap shadow-inner w-full block ${appData.config.promoAlign || 'text-center'}`;
+            } else { promoBar.classList.add('hidden'); promoBar.classList.remove('block'); }
+        }
+
+        function renderCategories() {
+            const tabsContainer = document.getElementById('category-tabs');
+            let categories = new Set();
+            appData.products.filter(p => p.active).forEach(p => categories.add(p.category));
+            
+            let html = `<button onclick="filterCategory('全部甜點')" class="shrink-0 px-4 py-1.5 rounded-full text-[13px] font-bold transition-colors ${currentCategory === '全部甜點' ? 'bg-muji-wood text-white shadow-sm' : 'bg-white text-stone-500 border border-stone-200 hover:bg-stone-50'}">全部甜點</button>`;
+            categories.forEach(cat => {
+                const isActive = currentCategory === cat;
+                html += `<button onclick="filterCategory('${cat}')" class="shrink-0 px-4 py-1.5 rounded-full text-[13px] font-bold transition-colors ${isActive ? 'bg-muji-wood text-white shadow-sm' : 'bg-white text-stone-500 border border-stone-200 hover:bg-stone-50'}">${cat}</button>`;
+            });
+            tabsContainer.innerHTML = html;
+            setTimeout(updateTabArrows, 100);
+        }
+
+        function updateTabArrows() {
+            const tabs = document.getElementById('category-tabs');
+            if (!tabs) return;
+            const leftArrow = document.getElementById('tab-left-arrow');
+            const rightArrow = document.getElementById('tab-right-arrow');
+            
+            if (tabs.scrollWidth > tabs.clientWidth) {
+                if (tabs.scrollLeft > 0) { leftArrow.classList.remove('hidden'); leftArrow.classList.add('flex'); }
+                else { leftArrow.classList.add('hidden'); leftArrow.classList.remove('flex'); }
+                if (tabs.scrollLeft < (tabs.scrollWidth - tabs.clientWidth - 1)) { rightArrow.classList.remove('hidden'); rightArrow.classList.add('flex'); }
+                else { rightArrow.classList.add('hidden'); rightArrow.classList.remove('flex'); }
+            } else {
+                leftArrow.classList.add('hidden'); leftArrow.classList.remove('flex');
+                rightArrow.classList.add('hidden'); rightArrow.classList.remove('flex');
+            }
+        }
+
+        function scrollTabs(offset) { document.getElementById('category-tabs').scrollBy({ left: offset, behavior: 'smooth' }); }
+        function filterCategory(cat) { currentCategory = cat; renderCategories(); renderProducts(); }
+
+        function toggleActiveText(isChecked) {
+            const el = document.getElementById('edit-active-text');
+            if(isChecked) { el.textContent = '上架中'; el.className = 'text-green-600'; }
+            else { el.textContent = '已下架'; el.className = 'text-stone-400 font-normal'; }
+        }
+
+        function renderProducts() {
+            const list = document.getElementById('product-list');
+            list.innerHTML = '';
+            
+            const activeProducts = appData.products.filter(p => p.active);
+            const displayProducts = currentCategory === '全部甜點' ? activeProducts : activeProducts.filter(p => p.category === currentCategory);
+
+            if(displayProducts.length === 0) {
+                list.innerHTML = `<div class="text-center text-stone-400 py-10 text-xs font-medium">無相關商品</div>`;
+                return;
+            }
+
+            displayProducts.forEach(product => {
+                let isSoldOut = false;
+                let stockText = '';
+                if (product.stock !== null && product.stock !== '') {
+                    const currentStock = parseInt(product.stock);
+                    if (currentStock <= 0) isSoldOut = true;
+                    stockText = `剩餘: ${currentStock}`;
+                }
+
+                let priceHtml = '';
+                let activePrice = parseFloat(product.price);
+                if (product.hasDiscount && product.discountPrice) {
+                    activePrice = parseFloat(product.discountPrice);
+                    priceHtml = `<div class="flex items-baseline gap-1.5"><span class="text-base font-bold text-muji-accent tracking-wide">NT$ ${activePrice}</span><span class="text-xs text-stone-400 line-through">NT$ ${product.price}</span></div>`;
+                } else {
+                    priceHtml = `<div class="text-[15px] font-bold text-muji-text tracking-wide">NT$ ${product.price} <span class="text-[10px] text-stone-400 font-normal">售價</span></div>`;
+                }
+
+                let ruleText = parseRuleText(product);
+                const qty = cart[product.id] || 0;
+                
+                let actionHtml = isSoldOut ? 
+                    `<div class="absolute inset-0 flex items-center justify-center z-10 bg-white/60 backdrop-blur-[1px]"><span class="text-xl font-bold tracking-widest text-stone-700 bg-white/90 px-4 py-1.5 rounded-lg border border-stone-200 rotate-[-10deg] shadow-sm">已售罄</span></div>` : 
+                    `<div class="flex items-center gap-2.5 z-20" onclick="event.stopPropagation()"><button onclick="updateCart('${product.id}', -1)" class="w-8 h-8 rounded-full flex items-center justify-center bg-stone-100 text-stone-600 hover:bg-stone-200 transition-colors ${qty === 0 ? 'invisible' : ''}"><i class="fa-solid fa-minus text-[11px]"></i></button><span class="text-xs font-bold w-4 text-center ${qty === 0 ? 'invisible' : 'text-muji-text'}" id="qty-${product.id}">${qty}</span><button onclick="updateCart('${product.id}', 1)" class="w-8 h-8 rounded-full flex items-center justify-center bg-muji-wood text-white hover:bg-[#c2ae9b] transition-colors shadow-sm"><i class="fa-solid fa-plus text-[11px]"></i></button></div>`;
+
+                let tagHtml = '';
+                if(product.tag || product.tag2 || stockText) {
+                    tagHtml = `<div class="absolute top-2 left-2 flex gap-1.5 z-10 flex-wrap max-w-[80%]">`;
+                    if(product.tag) tagHtml += `<span class="bg-muji-amber text-white text-[10px] font-bold px-1.5 py-0.5 rounded shadow-sm">${product.tag}</span>`;
+                    if(product.tag2) tagHtml += `<span class="bg-muji-accent text-white text-[10px] font-bold px-1.5 py-0.5 rounded shadow-sm">${product.tag2}</span>`;
+                    if(stockText) tagHtml += `<span class="bg-white/95 text-muji-amber font-bold text-[10px] px-1.5 py-0.5 rounded shadow-sm border border-amber-100">${stockText}</span>`;
+                    tagHtml += `</div>`;
+                }
+
+                let images = Array.isArray(product.images) && product.images.length > 0 ? product.images : [product.image];
+                const mainImg = images[0] || 'https://placehold.co/300x300/E8E4DF/4A4036?text=No+Image';
+                const hasMultipleImg = images.length > 1;
+
+                const card = document.createElement('div');
+                card.className = `bg-white rounded-xl shadow-card border border-muji-border overflow-hidden relative transition-transform cursor-pointer hover:border-stone-300 ${isSoldOut ? 'sold-out-overlay' : ''}`;
+                card.onclick = () => openProductDetailModal(product); 
+
+                card.innerHTML = `
+                    ${tagHtml}
+                    ${actionHtml.includes('已售罄') ? actionHtml : ''}
+                    <div class="flex p-3.5 gap-4 items-stretch">
+                        <div class="w-28 h-28 shrink-0 rounded-xl overflow-hidden bg-stone-50 relative group border border-stone-100">
+                            <img src="${mainImg}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" onerror="this.src='https://placehold.co/300x300/E8E4DF/4A4036?text=Image'">
+                            ${hasMultipleImg ? `<span class="absolute bottom-1 right-1 bg-black/50 backdrop-blur text-white text-[9px] font-bold px-1.5 py-0.5 rounded-md flex items-center gap-1 shadow-sm"><i class="fa-solid fa-camera"></i> ${images.length}</span>` : ''}
+                        </div>
+                        <div class="flex-1 flex flex-col justify-between min-w-0 py-0.5">
+                            <div>
+                                <h3 class="font-bold text-[15px] text-stone-800 leading-snug tracking-wide">${product.name}</h3>
+                                <p class="text-[12px] text-stone-500 line-clamp-2 leading-relaxed mt-1.5">${product.desc || ''}</p>
+                            </div>
+                            <div class="mt-2 flex justify-between items-end">
+                                <div>
+                                    ${priceHtml}
+                                    <div class="text-[10px] text-muji-wood mt-1 flex items-center gap-1.5 font-medium"><i class="fa-solid fa-store text-[9px]"></i> ${ruleText}</div>
+                                </div>
+                                ${!actionHtml.includes('已售罄') ? actionHtml : ''}
+                            </div>
+                        </div>
+                    </div>
+                `;
+                list.appendChild(card);
+            });
+        }
+
+        function openProductDetailModal(product) {
+            currentDetailProduct = product;
+            currentDetailQty = 1;
+            currentDetailImageIndex = 0;
+            document.getElementById('detail-modal-qty').textContent = currentDetailQty;
+
+            let images = Array.isArray(product.images) && product.images.length > 0 ? product.images : [product.image];
+            setDetailMainImage(images, 0);
+
+            const thumbsBox = document.getElementById('detail-img-thumbs');
+            const thumbsWrapper = document.getElementById('detail-img-thumbs-wrapper');
+            thumbsBox.innerHTML = '';
+            
+            if(images.length > 1) {
+                thumbsWrapper.classList.remove('hidden');
+                images.forEach((img, idx) => {
+                    const borderCls = idx === 0 ? 'border-muji-wood border-2' : 'border-stone-200 border';
+                    thumbsBox.innerHTML += `<img src="${img}" id="detail-thumb-${idx}" onclick="setDetailMainImageFromThumb(${idx})" class="w-12 h-12 object-cover rounded-lg ${borderCls} cursor-pointer shadow-sm hover:scale-105 transition-all">`;
+                });
+            } else {
+                thumbsWrapper.classList.add('hidden');
+            }
+
+            document.getElementById('detail-name').textContent = product.name;
+
+            let priceBox = document.getElementById('detail-price-box');
+            if (product.hasDiscount && product.discountPrice) {
+                priceBox.innerHTML = `<span class="text-xl font-bold text-muji-accent">NT$ ${product.discountPrice}</span> <span class="text-[13px] text-stone-400 line-through">NT$ ${product.price}</span>`;
+            } else {
+                priceBox.innerHTML = `<span class="text-xl font-bold text-muji-text">NT$ ${product.price}</span>`;
+            }
+
+            document.getElementById('detail-story').textContent = product.fullStory || product.desc || '無特定故事說明';
+
+            const allergensBox = document.getElementById('detail-allergens-box');
+            if(product.allergens) {
+                document.getElementById('detail-allergens').textContent = product.allergens;
+                allergensBox.classList.remove('hidden');
+            } else allergensBox.classList.add('hidden');
+
+            const storageBox = document.getElementById('detail-storage-box');
+            if(product.storageNotice) {
+                document.getElementById('detail-storage').textContent = product.storageNotice;
+                storageBox.classList.remove('hidden');
+            } else storageBox.classList.add('hidden');
+
+            document.getElementById('product-detail-modal').classList.remove('hidden');
+            document.getElementById('product-detail-modal').classList.add('block'); // 使用 block 以配合外層獨立滾動
+        }
+
+        function setDetailMainImage(images, index) {
+            const mainImg = images[index] || 'https://placehold.co/400x400/E8E4DF/4A4036?text=No+Image';
+            document.getElementById('detail-img-main').src = mainImg;
+            
+            const counter = document.getElementById('detail-img-counter');
+            if (images.length > 1) {
+                counter.textContent = `${index + 1} / ${images.length}`;
+                counter.classList.remove('hidden');
+            } else {
+                counter.classList.add('hidden');
+            }
+        }
+
+        function setDetailMainImageFromThumb(index) {
+            if(!currentDetailProduct) return;
+            currentDetailImageIndex = index;
+            let images = Array.isArray(currentDetailProduct.images) && currentDetailProduct.images.length > 0 ? currentDetailProduct.images : [currentDetailProduct.image];
+            
+            setDetailMainImage(images, index);
+            
+            images.forEach((_, idx) => {
+                const el = document.getElementById(`detail-thumb-${idx}`);
+                if(el) {
+                    if(idx === index) {
+                        el.classList.add('border-muji-wood', 'border-2');
+                        el.classList.remove('border-stone-200', 'border');
+                    } else {
+                        el.classList.remove('border-muji-wood', 'border-2');
+                        el.classList.add('border-stone-200', 'border');
+                    }
+                }
+            });
+        }
+
+        function changeDetailModalQty(change) {
+            currentDetailQty += change;
+            if(currentDetailQty < 1) currentDetailQty = 1;
+            document.getElementById('detail-modal-qty').textContent = currentDetailQty;
+        }
+
+        function submitDetailModalCart() {
+            if(!currentDetailProduct) return;
+            updateCart(currentDetailProduct.id, currentDetailQty);
+            closeModal('product-detail-modal');
+            showToast(`已成功加入 ${currentDetailQty} 件至購物車！`, 'info');
+        }
+
+        function parseRuleText(product) {
+            if(product.isPreorder) {
+                let locs = Object.keys(product.preorderRules || {});
+                if(locs.length === 0) return '無自取設定';
+                if(locs.length === 1) return `${locs[0]} 預購限定`;
+                return `多門市預購`;
+            }
+            const rules = product.pickupRules;
+            if(!rules || Object.keys(rules).length === 0) return '無自取設定';
+            const locCount = Object.keys(rules).length;
+            if(locCount === 1) {
+                const loc = Object.keys(rules)[0];
+                return `${loc} 限定取貨`;
+            }
+            return `多門市可取貨`;
+        }
+
+        function updateCart(productId, change) {
+            const product = appData.products.find(p => p.id === productId);
+            if(!product) return;
+
+            let newQty = (cart[productId] || 0) + change;
+            if (newQty < 0) newQty = 0;
+            if (product.stock !== null && product.stock !== '' && newQty > parseInt(product.stock)) {
+                showToast('已達今日庫存上限', 'warning'); return;
+            }
+
+            if (newQty === 0) delete cart[productId];
+            else cart[productId] = newQty;
+
+            const qtyEl = document.getElementById(`qty-${productId}`);
+            if(qtyEl) {
+                qtyEl.textContent = newQty;
+                if(newQty === 0) { qtyEl.classList.add('invisible'); qtyEl.previousElementSibling.classList.add('invisible'); }
+                else { qtyEl.classList.remove('invisible'); qtyEl.previousElementSibling.classList.remove('invisible'); }
+            }
+            updateCartUI();
+        }
+
+        function updateCartUI() {
+            let totalQty = 0, totalPrice = 0;
+            for (let pid in cart) {
+                const product = appData.products.find(p => p.id === pid);
+                if(product) {
+                    totalQty += cart[pid];
+                    const price = (product.hasDiscount && product.discountPrice) ? parseFloat(product.discountPrice) : parseFloat(product.price);
+                    totalPrice += price * cart[pid];
+                }
+            }
+
+            const badge = document.getElementById('nav-cart-badge');
+            if (totalQty > 0) { badge.textContent = totalQty; badge.classList.remove('hidden'); }
+            else { badge.classList.add('hidden'); }
+
+            const bottomBar = document.getElementById('bottom-cart-bar');
+            if (totalQty > 0 && document.getElementById('step-1').style.display !== 'none') {
+                bottomBar.classList.remove('hidden'); setTimeout(() => bottomBar.classList.remove('translate-y-full'), 10);
+                document.getElementById('bar-count').textContent = totalQty;
+                document.getElementById('bar-total').textContent = totalPrice;
+            } else {
+                bottomBar.classList.add('translate-y-full'); setTimeout(() => bottomBar.classList.add('hidden'), 300);
+            }
+        }
+
+        function goToStep(step) {
+            if (step === 2 && Object.keys(cart).length === 0) { showToast('購物車內沒有商品喔！', 'warning'); return; }
+
+            ['step-1', 'step-2', 'step-3', 'step-4'].forEach(id => {
+                if(id === 'step-1') document.getElementById(id).style.display = 'none';
+                else document.getElementById(id).classList.add('hidden');
+            });
+            document.getElementById('bottom-cart-bar').classList.add('translate-y-full');
+
+            const mainHeader = document.getElementById('main-header');
+            const noticeBar = document.getElementById('notice-bar');
+            
+            if (step === 1) {
+                mainHeader.classList.remove('hidden');
+                if (appData.config.notice) { noticeBar.classList.remove('hidden'); noticeBar.classList.add('block'); }
+                document.getElementById('step-1').style.display = 'block';
+                updateCartUI(); setTimeout(updateTabArrows, 100);
+            } else {
+                mainHeader.classList.add('hidden'); noticeBar.classList.add('hidden'); noticeBar.classList.remove('block');
+                if (step === 2) { 
+                    renderCartStep(); 
+                    document.getElementById('step-2').classList.remove('hidden'); 
+                }
+                else if (step === 3) { 
+                    prepareStep3Data();
+                    document.getElementById('step-3').classList.remove('hidden'); 
+                    toggleSubmitBtn(); 
+                }
+                else if (step === 4) { document.getElementById('step-4').classList.remove('hidden'); }
+            }
+            window.scrollTo(0, 0);
+        }
+
+        function renderCartStep() {
+            const container = document.getElementById('cart-items-container');
+            container.innerHTML = '';
+            
+            for (let pid in cart) {
+                const product = appData.products.find(p => p.id === pid);
+                if(product) {
+                    const price = (product.hasDiscount && product.discountPrice) ? parseFloat(product.discountPrice) : parseFloat(product.price);
+                    let images = Array.isArray(product.images) && product.images.length > 0 ? product.images : [product.image];
+                    const imgUrl = images[0] || 'https://placehold.co/300x300/E8E4DF/4A4036?text=No+Image';
+
+                    container.innerHTML += `
+                        <div class="flex justify-between items-center py-3 border-b border-stone-100 last:border-0">
+                            <div class="flex gap-3 items-center">
+                                <img src="${imgUrl}" class="w-12 h-12 rounded-lg object-cover border border-stone-100">
+                                <div>
+                                    <h4 class="text-[13px] font-bold text-stone-800 tracking-wide">${product.name} ${product.isPreorder ? '<span class="text-[10px] text-blue-500">(預購)</span>' : ''}</h4>
+                                    <div class="text-[11px] text-stone-500 font-medium mt-0.5">NT$ ${price} x ${cart[pid]}</div>
+                                </div>
+                            </div>
+                            <div class="font-bold text-sm text-stone-700 tracking-wide">NT$ ${price * cart[pid]}</div>
+                        </div>`;
+                }
+            }
+            updateCheckoutCalculation();
+        }
+
+        function updateCheckoutCalculation() {
+            let subtotal = 0;
+            let hasPreorder = false;
+
+            for (let pid in cart) {
+                const product = appData.products.find(p => p.id === pid);
+                if(product) {
+                    const price = (product.hasDiscount && product.discountPrice) ? parseFloat(product.discountPrice) : parseFloat(product.price);
+                    subtotal += price * cart[pid];
+                    if(product.isPreorder) hasPreorder = true;
+                }
+            }
+
+            document.getElementById('cart-subtotal').textContent = subtotal;
+
+            const shippingType = document.querySelector('input[name="shipping-type"]:checked').value;
+            const depositBox = document.getElementById('preorder-deposit-box');
+            const feeRow = document.getElementById('shipping-fee-row');
+            const feeLabel = document.getElementById('shipping-fee-label');
+            let shippingFee = 0;
+
+            if (shippingType === 'pickup') {
+                feeRow.classList.add('hidden');
+                if(hasPreorder) depositBox.classList.remove('hidden');
+                else depositBox.classList.add('hidden');
+            } else {
+                depositBox.classList.add('hidden');
+                feeRow.classList.remove('hidden');
+                
+                if (subtotal >= 5000) {
+                    shippingFee = 0; feeLabel.textContent = '宅配運費 (滿額免運)';
+                } else {
+                    if (shippingType === 'ambient') { shippingFee = 150; feeLabel.textContent = '常溫運費'; }
+                    else if (shippingType === 'chilled') { shippingFee = 160; feeLabel.textContent = '冷藏運費'; }
+                    else if (shippingType === 'frozen') { shippingFee = 200; feeLabel.textContent = '冷凍運費'; }
+                }
+            }
+            document.getElementById('cart-shipping').textContent = shippingFee;
+            renderPaymentOptions(shippingType, hasPreorder);
+
+            let finalTotal = subtotal + shippingFee;
+            const depositRow = document.getElementById('deposit-row');
+
+            if (shippingType === 'pickup' && hasPreorder) {
+                const depositType = document.querySelector('input[name="deposit-type"]:checked')?.value || 'full';
+                if (depositType === 'deposit') {
+                    const depositAmount = Math.round(subtotal * 0.5);
+                    finalTotal = depositAmount;
+                    depositRow.classList.remove('hidden');
+                    document.getElementById('cart-deposit').textContent = depositAmount;
+                } else depositRow.classList.add('hidden');
+            } else depositRow.classList.add('hidden');
+
+            document.getElementById('cart-final-total').textContent = finalTotal;
+        }
+
+        function renderPaymentOptions(shippingType, hasPreorder) {
+            const container = document.getElementById('payment-options-container');
+            const atmNotice = document.getElementById('atm-notice');
+            container.innerHTML = '';
+
+            if (shippingType === 'pickup' && !hasPreorder) {
+                container.innerHTML = `
+                    <label class="flex items-center gap-2 p-3 border rounded-lg cursor-pointer hover:bg-stone-50 border-stone-200 transition-colors">
+                        <input type="radio" name="payment-method" value="門市付款" checked onchange="toggleAtmNotice()" class="text-muji-wood focus:ring-muji-wood">
+                        <span class="font-medium text-stone-700">💵 門市付款</span>
+                    </label>
+                    <label class="flex items-center gap-2 p-3 border rounded-lg cursor-pointer hover:bg-stone-50 border-stone-200 transition-colors">
+                        <input type="radio" name="payment-method" value="ATM轉帳" onchange="toggleAtmNotice()" class="text-muji-wood focus:ring-muji-wood">
+                        <span class="font-medium text-stone-700">🏦 ATM 轉帳</span>
+                    </label>
+                `;
+            } else {
+                container.innerHTML = `
+                    <label class="flex items-center gap-2 p-3 border rounded-lg cursor-pointer bg-stone-50 border-stone-200">
+                        <input type="radio" name="payment-method" value="ATM轉帳" checked class="text-muji-wood focus:ring-muji-wood">
+                        <span class="font-medium text-stone-700">🏦 ATM 轉帳</span>
+                    </label>
+                `;
+            }
+            toggleAtmNotice();
+        }
+
+        function toggleAtmNotice() {
+            const selectedPay = document.querySelector('input[name="payment-method"]:checked')?.value;
+            const atmNotice = document.getElementById('atm-notice');
+            if(selectedPay === 'ATM轉帳') atmNotice.classList.remove('hidden');
+            else atmNotice.classList.add('hidden');
+        }
+
+        function prepareStep3Data() {
+            const shippingType = document.querySelector('input[name="shipping-type"]:checked').value;
+            const addressBox = document.getElementById('delivery-address-box');
+            const pickupBox = document.getElementById('smart-pickup-box');
+
+            if (shippingType === 'pickup') {
+                addressBox.classList.add('hidden'); document.getElementById('cust-address').required = false;
+                pickupBox.classList.remove('hidden'); calculateSmartIntersections();
+            } else {
+                pickupBox.classList.add('hidden'); addressBox.classList.remove('hidden');
+                document.getElementById('cust-address').required = true;
+            }
+        }
+
+        function getCartIntersection() {
+            let locIntersection = null; let productsInCart = [];
+            for(let pid in cart) {
+                const p = appData.products.find(x => x.id === pid);
+                if(p) productsInCart.push(p);
+            }
+            if(productsInCart.length === 0) return { isConflict: false, locations: [] };
+
+            productsInCart.forEach(p => {
+                let pLocs = p.isPreorder ? Object.keys(p.preorderRules || {}) : Object.keys(p.pickupRules || {});
+                if(locIntersection === null) locIntersection = pLocs;
+                else locIntersection = locIntersection.filter(l => pLocs.includes(l));
+            });
+
+            if(!locIntersection || locIntersection.length === 0) return { isConflict: true, msg: '購物車內商品自取門市無共同交集，請分開結帳' };
+            return { isConflict: false, locations: locIntersection, products: productsInCart };
+        }
+
+        function evaluateDatesForLocation(loc) {
+            let hasPreorder = false; let preorderDatesIntersection = null; let normalDaysIntersection = [0, 1, 2, 3, 4, 5];
+            let productsInCart = [];
+            for(let pid in cart) {
+                const p = appData.products.find(x => x.id === pid); if(p) productsInCart.push(p);
+            }
+
+            productsInCart.forEach(p => {
+                if(p.isPreorder) {
+                    hasPreorder = true; let pDates = [];
+                    if(p.preorderRules && p.preorderRules[loc]) pDates = p.preorderRules[loc].map(r => r.date);
+                    if(preorderDatesIntersection === null) preorderDatesIntersection = pDates;
+                    else preorderDatesIntersection = preorderDatesIntersection.filter(d => pDates.includes(d));
+                } else {
+                    let pDays = [];
+                    if(p.pickupRules && p.pickupRules[loc]) {
+                        const rule = p.pickupRules[loc];
+                        pDays = Array.isArray(rule.days) ? rule.days.map(Number) : Object.keys(rule.days).map(Number);
+                    }
+                    normalDaysIntersection = normalDaysIntersection.filter(d => pDays.includes(d));
+                }
+            });
+
+            let finalDates = null;
+            if (hasPreorder) {
+                finalDates = preorderDatesIntersection.filter(d => {
+                    const day = new Date(d).getDay(); return normalDaysIntersection.includes(day);
+                });
+                if(finalDates.length === 0) return { isConflict: true, msg: '預購商品日期無交集，請分開結帳' };
+            } else {
+                if(normalDaysIntersection.length === 0) return { isConflict: true, msg: '一般商品無共同可取貨星期，請分開結帳' };
+            }
+            return { isConflict: false, hasPreorder: hasPreorder, validDates: finalDates, validDays: normalDaysIntersection };
+        }
+
+        function evaluateTimesForDate(loc, dateStr) {
+            const dayOfWeek = new Date(dateStr).getDay(); let timeIntersection = null;
+
+            for(let pid in cart) {
+                const p = appData.products.find(x => x.id === pid); if(!p) continue;
+
+                let pTimes = [];
+                if(p.isPreorder) {
+                    if(p.preorderRules && p.preorderRules[loc]) {
+                        const r = p.preorderRules[loc].find(rule => rule.date === dateStr);
+                        if(r) pTimes = r.available_times || [];
+                    }
+                } else {
+                    if(p.pickupRules && p.pickupRules[loc]) {
+                        const rule = p.pickupRules[loc];
+                        if (Array.isArray(rule.days)) {
+                            if (rule.days.map(Number).includes(dayOfWeek)) pTimes = rule.times || [];
+                        } else {
+                            if (rule.days[dayOfWeek]) pTimes = rule.days[dayOfWeek];
+                        }
+                    }
+                }
+
+                if(timeIntersection === null) timeIntersection = pTimes;
+                else timeIntersection = timeIntersection.filter(t => pTimes.includes(t));
+            }
+
+            if(!timeIntersection || timeIntersection.length === 0) return { isConflict: true, msg: '該日期無共同可取貨時間，請分開結帳' };
+            return { isConflict: false, times: timeIntersection };
+        }
+
+        function calculateSmartIntersections() {
+            const selLoc = document.getElementById('select-location');
+            selLoc.innerHTML = '<option value="">請選擇門市...</option>';
+            document.getElementById('select-date').value = ''; document.getElementById('select-date').disabled = true;
+            document.getElementById('select-time').innerHTML = '<option value="">請先選擇日期...</option>'; document.getElementById('select-time').disabled = true;
+            
+            const cartAnalysis = getCartIntersection();
+            const warningBox = document.getElementById('smart-lock-warning');
+            const warningMsg = document.getElementById('smart-lock-msg');
+            
+            if (cartAnalysis.isConflict) {
+                warningBox.classList.remove('hidden'); warningMsg.textContent = cartAnalysis.msg; toggleSubmitBtn(true); return;
+            }
+            
+            warningBox.classList.add('hidden');
+            cartAnalysis.locations.forEach(loc => {
+                const opt = document.createElement('option'); opt.value = loc; opt.textContent = loc; selLoc.appendChild(opt);
+            });
+            toggleSubmitBtn();
+        }
+
+        function handleLocationChange() {
+            const loc = document.getElementById('select-location').value;
+            const dateInput = document.getElementById('select-date');
+            const timeSelect = document.getElementById('select-time');
+            const warningBox = document.getElementById('smart-lock-warning');
+            
+            dateInput.value = ''; timeSelect.innerHTML = '<option value="">請先選擇日期...</option>'; timeSelect.disabled = true;
+
+            if (!loc) { dateInput.disabled = true; document.getElementById('date-hint').textContent = ''; toggleSubmitBtn(); return; }
+
+            const dateAnalysis = evaluateDatesForLocation(loc);
+            if(dateAnalysis.isConflict) {
+                warningBox.classList.remove('hidden'); document.getElementById('smart-lock-msg').textContent = dateAnalysis.msg; 
+                dateInput.disabled = true; toggleSubmitBtn(true); return;
+            }
+
+            warningBox.classList.add('hidden'); dateInput.disabled = false;
+            const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1);
+            dateInput.min = tomorrow.toISOString().split('T')[0];
+
+            if (dateAnalysis.hasPreorder) {
+                const validDatesSorted = dateAnalysis.validDates.sort();
+                if(validDatesSorted.length > 0 && validDatesSorted[0] > dateInput.min) dateInput.min = validDatesSorted[0];
+                document.getElementById('date-hint').textContent = `⚠️ 包含預購商品，僅開放特定日期: ${dateAnalysis.validDates.join(', ')}`;
+            } else {
+                document.getElementById('date-hint').textContent = `可選星期為：${dateAnalysis.validDays.map(d => WEEK_NAMES[d]).join('、')}`;
+            }
+            toggleSubmitBtn();
+        }
+
+        function handleDateChange() {
+            const dateVal = document.getElementById('select-date').value;
+            const timeSelect = document.getElementById('select-time');
+            const loc = document.getElementById('select-location').value;
+            const warningBox = document.getElementById('smart-lock-warning');
+            
+            timeSelect.innerHTML = '<option value="">請選擇時間...</option>';
+            if(!dateVal) { timeSelect.disabled = true; toggleSubmitBtn(); return; }
+
+            const dateAnalysis = evaluateDatesForLocation(loc);
+            if(dateAnalysis.hasPreorder && !dateAnalysis.validDates.includes(dateVal)) {
+                showToast('請選擇提示中支援的特定預購日期', 'error');
+                document.getElementById('select-date').value = ''; timeSelect.disabled = true; toggleSubmitBtn(); return;
+            }
+
+            const selectedDay = new Date(dateVal).getDay();
+            if (!dateAnalysis.hasPreorder && !dateAnalysis.validDays.includes(selectedDay)) {
+                showToast('所選日期不在可取貨的星期內', 'warning');
+                document.getElementById('select-date').value = ''; timeSelect.disabled = true; toggleSubmitBtn(); return;
+            }
+
+            const timeAnalysis = evaluateTimesForDate(loc, dateVal);
+            if(timeAnalysis.isConflict) {
+                warningBox.classList.remove('hidden'); document.getElementById('smart-lock-msg').textContent = timeAnalysis.msg; 
+                timeSelect.disabled = true; toggleSubmitBtn(true); return;
+            }
+
+            warningBox.classList.add('hidden'); timeSelect.disabled = false;
+            timeAnalysis.times.forEach(t => { 
+                const opt = document.createElement('option'); opt.value = t; opt.textContent = t; timeSelect.appendChild(opt); 
+            });
+            toggleSubmitBtn();
+        }
+
+        function toggleSubmitBtn(forceDisable = false) {
+            const btn = document.getElementById('btn-pre-submit');
+            const shippingType = document.querySelector('input[name="shipping-type"]:checked').value;
+            
+            if(forceDisable) { btn.disabled = true; return; }
+            let isValid = document.getElementById('agree-terms').checked;
+            if (shippingType === 'pickup') {
+                if(!document.getElementById('smart-lock-warning').classList.contains('hidden')) isValid = false;
+                if(!document.getElementById('select-time').value) isValid = false;
+            } else {
+                if(!document.getElementById('cust-address').value.trim()) isValid = false;
+            }
+            btn.disabled = !isValid;
+        }
+
+        function showConfirmModal() {
+            const form = document.getElementById('checkout-form');
+            if(!form.checkValidity()) { form.reportValidity(); return; }
+
+            const shippingType = document.querySelector('input[name="shipping-type"]:checked').value;
+            const shippingLabels = { pickup: '🏪 門市自取', ambient: '📦 常溫宅配', chilled: '❄️ 冷藏宅配', frozen: '🧊 冷凍宅配' };
+
+            document.getElementById('conf-name').textContent = document.getElementById('cust-name').value;
+            document.getElementById('conf-phone').textContent = document.getElementById('cust-phone').value;
+            document.getElementById('conf-shipping').textContent = shippingLabels[shippingType];
+
+            if (shippingType === 'pickup') {
+                document.getElementById('conf-pickup-details').classList.remove('hidden');
+                document.getElementById('conf-address-details').classList.add('hidden');
+                document.getElementById('conf-loc').textContent = document.getElementById('select-location').value;
+                document.getElementById('conf-date').textContent = document.getElementById('select-date').value;
+                document.getElementById('conf-time').textContent = document.getElementById('select-time').value;
+            } else {
+                document.getElementById('conf-pickup-details').classList.add('hidden');
+                document.getElementById('conf-address-details').classList.remove('hidden');
+                document.getElementById('conf-address').textContent = document.getElementById('cust-address').value;
+            }
+
+            document.getElementById('conf-pay-method').textContent = document.querySelector('input[name="payment-method"]:checked')?.value || 'ATM轉帳';
+            const custNote = document.getElementById('cust-note').value.trim();
+            document.getElementById('conf-note').textContent = custNote || '無';
+
+            const itemsContainer = document.getElementById('conf-items'); 
+            itemsContainer.innerHTML = '';
+            for (let pid in cart) {
+                const p = appData.products.find(x => x.id === pid);
+                const price = (p.hasDiscount && p.discountPrice) ? parseFloat(p.discountPrice) : parseFloat(p.price);
+                itemsContainer.innerHTML += `<div class="flex justify-between text-[13px] font-medium mb-1.5 text-stone-700"><span>${p.name} x${cart[pid]}</span><span>NT$ ${price*cart[pid]}</span></div>`;
+            }
+
+            document.getElementById('conf-total').textContent = document.getElementById('cart-final-total').textContent;
+            document.getElementById('confirm-modal').classList.remove('hidden'); document.getElementById('confirm-modal').classList.add('flex');
+        }
+
+        async function submitOrder() {
+            const btn = document.getElementById('btn-final-submit');
+            btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> 傳送中...'; btn.disabled = true;
+
+            const shippingType = document.querySelector('input[name="shipping-type"]:checked').value;
+            const orderData = {
+                name: document.getElementById('cust-name').value, phone: document.getElementById('cust-phone').value,
+                shippingType: shippingType,
+                location: shippingType === 'pickup' ? document.getElementById('select-location').value : '宅配到府', 
+                date: shippingType === 'pickup' ? document.getElementById('select-date').value : '-',
+                time: shippingType === 'pickup' ? document.getElementById('select-time').value : '-', 
+                address: shippingType !== 'pickup' ? document.getElementById('cust-address').value : '-',
+                paymentMethod: document.querySelector('input[name="payment-method"]:checked')?.value || 'ATM轉帳',
+                finalTotal: document.getElementById('cart-final-total').textContent,
+                note: document.getElementById('cust-note').value,
+                cart: cart, productsSnapshot: appData.products
+            };
+
+            try {
+                const res = await fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify({ action: 'createOrder', data: orderData }) });
+                const json = await res.json();
+                if(json.status === 'success') handleOrderSuccess(json.orderId, json.lineMessage);
+                else throw new Error(json.message || "後端處理失敗");
+            } catch(e) {
+                showToast('訂單傳送失敗: ' + e.message, 'error'); btn.innerHTML = '🚀 確認傳送'; btn.disabled = false;
+            }
+        }
+
+        async function handleOrderSuccess(orderId, lineMessage) {
+            closeModal('confirm-modal'); showLoading(false);
+            goToStep(4); 
+            document.getElementById('step-4').classList.remove('hidden');
+            document.getElementById('success-order-id').textContent = orderId;
+            
+            const errorLogBox = document.getElementById('checkout-error-log');
+            const btnBackHome = document.getElementById('btn-back-home');
+            
+            if (isLiffReady) {
+                try {
+                    await liff.sendMessages([{ type: 'text', text: lineMessage }]);
+                    showToast("🎉 訊息已發送至聊天室！", "info"); setTimeout(() => { liff.closeWindow(); }, 2000);
+                } catch (err) {
+                    showToast("訂單已成立！請截圖", "warning"); errorLogBox.innerText = "【訂單已寫入】\n因 LINE 限制無法發送訊息，請截圖保存。";
+                    errorLogBox.classList.remove('hidden'); btnBackHome.classList.remove('hidden');
+                }
+            } else {
+                showToast("訂單已成立！", "info"); errorLogBox.innerText = "請截圖保存上方單號。";
+                errorLogBox.classList.remove('hidden'); btnBackHome.classList.remove('hidden');
+            }
+            cart = {}; updateCartUI();
+        }
+
+        function initAdminTrigger() {
+            document.getElementById('logo-trigger').addEventListener('click', () => {
+                clickCount++;
+                if (clickCount === 1) clickTimer = setTimeout(() => { clickCount = 0; }, 5000);
+                if (clickCount >= 10) {
+                    clearTimeout(clickTimer); clickCount = 0;
+                    document.getElementById('admin-auth-modal').classList.remove('hidden'); document.getElementById('admin-auth-modal').classList.add('flex');
+                    document.getElementById('admin-pwd').value = '';
+                }
+            });
+        }
+
+        function verifyAdmin() {
+            if (document.getElementById('admin-pwd').value === ADMIN_PWD) {
+                closeModal('admin-auth-modal'); openAdminPanel();
+            } else showToast('密碼錯誤', 'error');
+        }
+
+        function openAdminPanel() {
+            document.getElementById('admin-panel').classList.remove('hidden'); document.getElementById('admin-panel').classList.add('flex');
+            document.getElementById('admin-notice').value = appData.config.notice || ""; document.getElementById('admin-notice-align').value = appData.config.noticeAlign || 'text-center';
+            document.getElementById('admin-promo').value = appData.config.promo || ""; document.getElementById('admin-promo-align').value = appData.config.promoAlign || 'text-center';
+            document.getElementById('admin-terms').value = appData.config.terms || ""; document.getElementById('admin-terms-align').value = appData.config.termsAlign || 'text-left';
+            document.getElementById('admin-guide').value = appData.config.guide || ""; document.getElementById('admin-guide-align').value = appData.config.guideAlign || 'text-left';
+            renderAdminProducts();
+        }
+
+        function exitAdmin() { closeModal('admin-panel'); renderApp(); }
+        
+        // Modal 開關控制
+        function closeModal(id) { 
+            const el = document.getElementById(id);
+            el.classList.add('hidden'); 
+            el.classList.remove('flex', 'block'); 
+        }
+        
+        function resetApp() { cart = {}; document.getElementById('checkout-form').reset(); goToStep(1); }
+
+        function renderAdminProducts() {
+            const tbody = document.getElementById('admin-product-tbody'); tbody.innerHTML = '';
+            appData.products.forEach((p, index) => {
+                let priceTxt = p.hasDiscount ? `<span class="line-through text-stone-400 text-[10px] mr-1">${p.price}</span><span class="text-muji-accent font-bold">${p.discountPrice}</span>` : `<span class="font-bold">${p.price}</span>`;
+                let images = Array.isArray(p.images) && p.images.length > 0 ? p.images : [p.image];
+                let mainImg = images[0] || 'https://placehold.co/300x300/E8E4DF/4A4036?text=No+Image';
+
+                tbody.innerHTML += `<tr class="hover:bg-stone-50 transition-colors">
+                    <td class="px-3 py-2.5"><span class="${p.active ? 'bg-green-100 text-green-700' : 'bg-stone-200 text-stone-600'} text-[10px] font-bold px-2 py-1 rounded-md">${p.active ? '上架' : '下架'}</span></td>
+                    <td class="px-3 py-2.5"><img src="${mainImg}" class="w-10 h-10 object-cover rounded-lg border border-stone-200 shadow-sm"></td>
+                    <td class="px-3 py-2.5 max-w-[140px] truncate font-bold text-[13px] text-stone-800">${p.name} ${p.isPreorder ? '<span class="text-[10px] text-blue-500">(預購)</span>' : ''}</td>
+                    <td class="px-3 py-2.5">${priceTxt}</td>
+                    <td class="px-3 py-2.5 text-right whitespace-nowrap">
+                        <button onclick="moveProduct(${index}, -1)" class="text-stone-400 hover:text-stone-700 mr-2 transition-colors"><i class="fa-solid fa-arrow-up"></i></button>
+                        <button onclick="moveProduct(${index}, 1)" class="text-stone-400 hover:text-stone-700 mr-4 transition-colors"><i class="fa-solid fa-arrow-down"></i></button>
+                        <button onclick="openProductEditor('${p.id}')" class="text-muji-wood hover:text-[#c2ae9b] mr-3 transition-colors text-sm"><i class="fa-solid fa-pen"></i></button>
+                        <button onclick="deleteProduct('${p.id}')" class="text-red-400 hover:text-red-600 transition-colors text-sm"><i class="fa-solid fa-trash"></i></button>
+                    </td></tr>`;
+            });
+        }
+
+        function moveProduct(index, direction) {
+            if (index + direction < 0 || index + direction >= appData.products.length) return;
+            const temp = appData.products[index]; appData.products[index] = appData.products[index + direction]; appData.products[index + direction] = temp;
+            renderAdminProducts();
+        }
+
+        // 自動將 Google Drive 的分享連結轉成圖片直接顯示連結 (升級穩定版)
+        function convertGoogleDriveUrl(url) {
+            if (!url) return '';
+            let fileId = '';
+            
+            // 嘗試解析網址中的 ID
+            const match1 = url.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+            if (match1 && match1[1]) fileId = match1[1];
+            
+            const match2 = url.match(/id=([a-zA-Z0-9_-]+)/);
+            if (match2 && match2[1]) fileId = match2[1];
+            
+            if (fileId) {
+                // 改用 Google Drive 的 thumbnail 縮圖 API，較不會被安全機制阻擋 (sz=w800 代表解析度寬度 800px)
+                return `https://drive.google.com/thumbnail?id=${fileId}&sz=w800`;
+            }
+            
+            return url; // 不是 Google Drive 則返回原網址
+        }
+
+        // 彈出對話框讓使用者貼上網址 (改用自訂 Modal，避免預覽環境阻擋 prompt)
+        function handleImageUrlInput(index) {
+            const currentUrl = editorImages[index] || '';
+            document.getElementById('url-input-index').value = index;
+            document.getElementById('url-input-field').value = currentUrl;
+            
+            // 顯示 Modal
+            document.getElementById('url-input-modal').classList.remove('hidden');
+            document.getElementById('url-input-modal').classList.add('flex');
+            
+            // 自動 Focus 讓使用者可以直接貼上
+            setTimeout(() => {
+                document.getElementById('url-input-field').focus();
+            }, 100);
+        }
+
+        // 確認貼上網址的動作
+        function confirmUrlInput() {
+            const index = document.getElementById('url-input-index').value;
+            const url = document.getElementById('url-input-field').value.trim();
+            
+            if (url === '') {
+                editorImages[index] = '';
+            } else {
+                editorImages[index] = convertGoogleDriveUrl(url);
+            }
+            
+            refreshEditorImagesUI();
+            closeModal('url-input-modal');
+        }
+
+        // 刷新後台 4 張圖片的格狀 UI (改成網址輸入版)
+        function refreshEditorImagesUI() {
+            for(let i = 0; i < 4; i++) {
+                const img = editorImages[i];
+                const slot = document.getElementById(`edit-img-slot-${i}`);
+                
+                let actionHtml = '';
+                if(img) {
+                    actionHtml = `
+                        <div class="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-2 backdrop-blur-sm z-20">
+                            <button type="button" onclick="handleImageUrlInput(${i})" class="px-2 py-1 bg-blue-500 text-white rounded text-[10px] font-bold hover:bg-blue-600 shadow-md">修改網址</button>
+                            <div class="flex gap-2">
+                                <button type="button" onclick="moveEditorImage(${i}, -1)" class="w-6 h-6 rounded-full bg-white text-stone-700 hover:bg-stone-200 flex items-center justify-center shadow-md ${i===0 ? 'opacity-30 cursor-not-allowed' : ''}"><i class="fa-solid fa-arrow-left text-[10px]"></i></button>
+                                <button type="button" onclick="moveEditorImage(${i}, 1)" class="w-6 h-6 rounded-full bg-white text-stone-700 hover:bg-stone-200 flex items-center justify-center shadow-md ${i===3 ? 'opacity-30 cursor-not-allowed' : ''}"><i class="fa-solid fa-arrow-right text-[10px]"></i></button>
+                            </div>
+                            <button type="button" onclick="removeEditorImage(${i})" class="px-2 py-1 bg-red-500 text-white rounded text-[10px] font-bold hover:bg-red-600 shadow-md">移除</button>
+                        </div>
+                    `;
+                }
+
+                slot.innerHTML = `
+                    <div class="aspect-square bg-stone-100 rounded-xl border border-stone-200 border-dashed flex items-center justify-center overflow-hidden relative group shadow-sm transition-all hover:border-muji-wood ${!img ? 'cursor-pointer' : ''}" ${!img ? `onclick="handleImageUrlInput(${i})"` : ''}>
+                        ${img ? `<img src="${img}" class="w-full h-full object-cover bg-white">` : `<div class="flex flex-col items-center"><i class="fa-solid ${i===0?'fa-link':'fa-plus'} text-stone-300 text-2xl mb-1"></i><span class="text-[10px] text-stone-400">貼上網址</span></div>`}
+                        ${actionHtml}
+                    </div>
+                    <div class="text-center mt-1 text-[10px] text-stone-400 font-bold">${i === 0 ? '封面主圖' : '圖 ' + (i+1)}</div>
+                `;
+            }
+        }
+
+        function moveEditorImage(index, dir) {
+            const newIndex = index + dir;
+            if (newIndex < 0 || newIndex > 3) return;
+            const temp = editorImages[index];
+            editorImages[index] = editorImages[newIndex];
+            editorImages[newIndex] = temp;
+            refreshEditorImagesUI();
+        }
+        
+        function removeEditorImage(index) {
+            editorImages[index] = '';
+            refreshEditorImagesUI();
+        }
+
+        function openProductEditor(id = null) {
+            document.getElementById('product-editor-modal').classList.remove('hidden'); document.getElementById('product-editor-modal').classList.add('flex');
+            document.getElementById('edit-id').value = ''; 
+            
+            editorImages = ['', '', '', ''];
+            refreshEditorImagesUI();
+
+            document.getElementById('edit-name').value = ''; document.getElementById('edit-category').value = ''; document.getElementById('edit-price').value = '';
+            document.getElementById('edit-stock').value = ''; document.getElementById('edit-discount-toggle').checked = false; document.getElementById('edit-discount-price').value = '';
+            document.getElementById('edit-tag').value = ''; document.getElementById('edit-tag2').value = ''; document.getElementById('edit-desc').value = '';
+            document.getElementById('edit-full-story').value = ''; document.getElementById('edit-allergens').value = ''; document.getElementById('edit-storage').value = '';
+            document.getElementById('edit-active').checked = true; document.getElementById('edit-is-preorder').checked = false;
+            document.querySelectorAll('.loc-cb').forEach(cb => cb.checked = false); document.getElementById('rules-container').innerHTML = ''; 
+            
+            toggleDiscountField(); toggleActiveText(true); editorPreorderData = {};
+
+            if (id) {
+                document.getElementById('editor-title').textContent = '編輯商品';
+                const p = appData.products.find(x => x.id === id);
+                if (p) {
+                    document.getElementById('edit-id').value = p.id;
+                    
+                    let pImages = Array.isArray(p.images) && p.images.length > 0 ? p.images : (p.image ? [p.image] : []);
+                    pImages.forEach((img, idx) => { if(idx < 4 && img) editorImages[idx] = img; });
+                    refreshEditorImagesUI();
+
+                    document.getElementById('edit-name').value = p.name; document.getElementById('edit-category').value = p.category; document.getElementById('edit-price').value = p.price;
+                    document.getElementById('edit-stock').value = p.stock || ''; document.getElementById('edit-discount-toggle').checked = p.hasDiscount; document.getElementById('edit-discount-price').value = p.discountPrice || '';
+                    document.getElementById('edit-tag').value = p.tag || ''; document.getElementById('edit-tag2').value = p.tag2 || ''; document.getElementById('edit-desc').value = p.desc || ''; 
+                    document.getElementById('edit-full-story').value = p.fullStory || ''; document.getElementById('edit-allergens').value = p.allergens || ''; document.getElementById('edit-storage').value = p.storageNotice || '';
+                    document.getElementById('edit-active').checked = p.active; document.getElementById('edit-is-preorder').checked = !!p.isPreorder;
+                    if(p.isPreorder && p.preorderRules) editorPreorderData = JSON.parse(JSON.stringify(p.preorderRules));
+
+                    toggleDiscountField(); toggleActiveText(p.active);
+
+                    if(p.isPreorder && p.preorderRules) {
+                        Object.keys(p.preorderRules).forEach(loc => {
+                            const cb = document.querySelector(`.loc-cb[value="${loc}"]`);
+                            if(cb) { cb.checked = true; toggleLocationRules(loc, true); }
+                        });
+                    } else if(p.pickupRules) {
+                        Object.keys(p.pickupRules).forEach(loc => {
+                            const cb = document.querySelector(`.loc-cb[value="${loc}"]`);
+                            if(cb) {
+                                cb.checked = true; toggleLocationRules(loc, true);
+                                const safeLocId = loc.replace(/[^a-zA-Z0-9\u4e00-\u9fa5]/g, '');
+                                const ruleData = p.pickupRules[loc];
+                                if (typeof ruleData.days === 'object' && !Array.isArray(ruleData.days)) {
+                                    Object.keys(ruleData.days).forEach(d => {
+                                        const dayCb = document.getElementById(`day-enable-${safeLocId}-${d}`);
+                                        if(dayCb) {
+                                            dayCb.checked = true; toggleDayTimes(safeLocId, d);
+                                            ruleData.days[d].forEach(t => {
+                                                const tCb = document.querySelector(`.loc-time-cb-${safeLocId}-${d}[value="${t}"]`);
+                                                if(tCb) tCb.checked = true;
+                                            });
+                                        }
+                                    });
+                                }
+                            }
+                        });
+                    }
+                }
+            } else { document.getElementById('editor-title').textContent = '新增商品'; toggleActiveText(true); }
+        }
+
+        function toggleDiscountField() {
+            const container = document.getElementById('discount-field-container');
+            if(document.getElementById('edit-discount-toggle').checked) container.classList.remove('hidden');
+            else { container.classList.add('hidden'); document.getElementById('edit-discount-price').value = ''; }
+        }
+        function handlePreorderToggle() {
+            const container = document.getElementById('rules-container'); container.innerHTML = '';
+            document.querySelectorAll('.loc-cb:checked').forEach(cb => { toggleLocationRules(cb.value, true); });
+        }
+        function toggleLocationRules(locName, isChecked) {
+            const isPreorder = document.getElementById('edit-is-preorder').checked;
+            const container = document.getElementById('rules-container');
+            const safeLocId = locName.replace(/[^a-zA-Z0-9\u4e00-\u9fa5]/g, '');
+            if (isChecked) {
+                if(isPreorder) {
+                    if(!editorPreorderData[locName]) editorPreorderData[locName] = [];
+                    const div = document.createElement('div');
+                    div.id = `rule-box-${safeLocId}`; div.className = 'bg-stone-50 p-4 rounded-xl border border-stone-200 mb-4 shadow-sm';
+                    div.innerHTML = `<h5 class="text-xs font-bold text-blue-500 mb-3 flex items-center gap-2"><i class="fa-solid fa-calendar-day"></i> ${locName} - 指定預購日期</h5>
+                        <div class="mb-4"><input type="date" id="preorder-date-add-${safeLocId}" onchange="addPreorderDateFromInput('${safeLocId}', '${locName}')" class="w-full border border-stone-200 rounded-lg px-3 py-2 text-xs focus:border-blue-400 outline-none cursor-pointer"></div>
+                        <div id="preorder-dates-list-${safeLocId}"></div>`;
+                    container.appendChild(div); renderPreorderDates(safeLocId, locName);
+                } else {
+                    let daysHtml = '';
+                    AVAILABLE_DAYS.forEach(d => {
+                        const times = d === 0 ? SUNDAY_TIMES : WEEKDAY_TIMES; let timesHtml = '';
+                        times.forEach(t => { timesHtml += `<label class="flex items-center gap-1 cursor-pointer w-[48%] mb-1"><input type="checkbox" id="time-${safeLocId}-${d}-${t}" value="${t}" class="loc-time-cb-${safeLocId}-${d} w-3 h-3 text-muji-wood focus:ring-muji-wood"><span class="text-[10px] font-medium text-stone-600">${t}</span></label>`; });
+                        daysHtml += `<div class="mb-3 p-3 bg-white rounded-lg border border-stone-200 shadow-sm">
+                                <label class="flex items-center gap-2 cursor-pointer font-bold text-xs mb-2 text-stone-700 w-max select-none">
+                                    <input type="checkbox" id="day-enable-${safeLocId}-${d}" value="${d}" onchange="toggleDayTimes('${safeLocId}', ${d})" class="loc-day-cb-${safeLocId} w-4 h-4 text-muji-wood focus:ring-muji-wood">${WEEK_NAMES[d]}
+                                </label>
+                                <div id="times-container-${safeLocId}-${d}" class="flex gap-1 flex-wrap pl-2 hidden opacity-50 transition-opacity">${timesHtml}</div></div>`;
+                    });
+                    const div = document.createElement('div'); div.id = `rule-box-${safeLocId}`; div.className = 'bg-stone-50 p-4 rounded-xl border border-stone-200 mb-4 shadow-sm';
+                    div.innerHTML = `<h5 class="text-xs font-bold text-muji-wood mb-3 flex items-center gap-2"><i class="fa-solid fa-map-pin"></i> ${locName} 常規取貨設定</h5>${daysHtml}`;
+                    container.appendChild(div);
+                }
+            } else { const box = document.getElementById(`rule-box-${safeLocId}`); if (box) box.remove(); }
+        }
+        function addPreorderDateFromInput(safeLocId, locName) {
+            const dateInput = document.getElementById(`preorder-date-add-${safeLocId}`); const dateVal = dateInput.value;
+            if(!dateVal) return;
+            if(!editorPreorderData[locName]) editorPreorderData[locName] = [];
+            if(editorPreorderData[locName].find(d => d.date === dateVal)) { showToast('該日期已存在', 'warning'); dateInput.value = ''; return; }
+            editorPreorderData[locName].push({ date: dateVal, available_times: [] }); editorPreorderData[locName].sort((a, b) => new Date(a.date) - new Date(b.date));
+            renderPreorderDates(safeLocId, locName); dateInput.value = ''; showToast('已新增，請勾選時段', 'info');
+        }
+        function renderPreorderDates(safeLocId, locName) {
+            const list = document.getElementById(`preorder-dates-list-${safeLocId}`); list.innerHTML = '';
+            if(!editorPreorderData[locName]) return;
+            editorPreorderData[locName].forEach((item, index) => {
+                const dayOfWeek = new Date(item.date).getDay(); const times = dayOfWeek === 0 ? SUNDAY_TIMES : WEEKDAY_TIMES;
+                const isAllChecked = item.available_times.length === times.length && times.length > 0;
+                let timesHtml = times.map(t => {
+                    const checked = item.available_times.includes(t) ? 'checked' : '';
+                    return `<label class="flex items-center gap-1 cursor-pointer w-[48%] mb-1"><input type="checkbox" value="${t}" ${checked} onchange="updatePreorderTime('${locName}', ${index}, '${t}', this.checked, '${safeLocId}')" class="w-3 h-3 text-muji-wood focus:ring-muji-wood"><span class="text-[10px] font-medium text-stone-600">${t}</span></label>`;
+                }).join('');
+                list.innerHTML += `<div class="mb-3 p-3 bg-white rounded-lg border border-stone-200 shadow-sm border-l-[3px] border-l-blue-400">
+                        <div class="flex justify-between items-center mb-2 border-b border-stone-100 pb-2">
+                            <span class="font-bold text-[13px] text-stone-700">${item.date} <span class="text-[10px] text-blue-500 font-normal">(${WEEK_NAMES[dayOfWeek]})</span></span>
+                            <button type="button" onclick="removePreorderDate('${locName}', ${index}, '${safeLocId}')" class="text-red-400 hover:text-red-600 px-2 py-1 bg-red-50 rounded text-[10px] font-bold"><i class="fa-solid fa-trash"></i> 移除</button>
+                        </div>
+                        <label class="flex items-center gap-1.5 cursor-pointer w-full mb-2 pb-2 border-b border-stone-50">
+                            <input type="checkbox" ${isAllChecked ? 'checked' : ''} onchange="toggleAllPreorderTimes('${locName}', ${index}, '${safeLocId}', this.checked)" class="w-3.5 h-3.5 text-blue-500 focus:ring-blue-500">
+                            <span class="text-[10px] font-bold text-blue-600">全選時段</span>
+                        </label>
+                        <div class="flex flex-wrap gap-1">${timesHtml}</div></div>`;
+            });
+        }
+        function toggleAllPreorderTimes(locName, index, safeLocId, isChecked) {
+            const item = editorPreorderData[locName][index]; const dayOfWeek = new Date(item.date).getDay();
+            const times = dayOfWeek === 0 ? SUNDAY_TIMES : WEEKDAY_TIMES;
+            item.available_times = isChecked ? [...times] : []; renderPreorderDates(safeLocId, locName);
+        }
+        function updatePreorderTime(locName, index, time, isChecked, safeLocId) {
+            if(isChecked) { if(!editorPreorderData[locName][index].available_times.includes(time)) editorPreorderData[locName][index].available_times.push(time); } 
+            else editorPreorderData[locName][index].available_times = editorPreorderData[locName][index].available_times.filter(t => t !== time);
+            renderPreorderDates(safeLocId, locName);
+        }
+        function removePreorderDate(locName, index, safeLocId) { editorPreorderData[locName].splice(index, 1); renderPreorderDates(safeLocId, locName); }
+        function toggleDayTimes(safeLocId, day) {
+            const container = document.getElementById(`times-container-${safeLocId}-${day}`); const cb = document.getElementById(`day-enable-${safeLocId}-${day}`);
+            if(cb.checked) { container.classList.remove('hidden'); container.classList.remove('opacity-50'); } 
+            else { container.classList.add('hidden'); document.querySelectorAll(`.loc-time-cb-${safeLocId}-${day}`).forEach(t => t.checked = false); }
+        }
+
+        function saveProductToMemory() {
+            const id = document.getElementById('edit-id').value || 'P' + Date.now();
+            const name = document.getElementById('edit-name').value; const price = document.getElementById('edit-price').value; const category = document.getElementById('edit-category').value;
+            if(!name || !price || !category) { showToast('名稱、種類與原價為必填', 'error'); return; }
+
+            const finalImages = editorImages.filter(img => !!img);
+            const mainImage = finalImages[0] || 'https://placehold.co/400x400/E8E4DF/4A4036?text=No+Image';
+
+            let rules = {}; let preorderRules = {}; const isPreorder = document.getElementById('edit-is-preorder').checked; let hasChecked = false;
+            document.querySelectorAll('.loc-cb:checked').forEach(cb => {
+                hasChecked = true; const loc = cb.value; const safeLocId = loc.replace(/[^a-zA-Z0-9\u4e00-\u9fa5]/g, ''); 
+                if (isPreorder) preorderRules[loc] = editorPreorderData[loc] || [];
+                else {
+                    const daysData = {};
+                    AVAILABLE_DAYS.forEach(d => {
+                        const dayCb = document.getElementById(`day-enable-${safeLocId}-${d}`);
+                        if(dayCb && dayCb.checked) {
+                            const selectedTimes = [];
+                            document.querySelectorAll(`.loc-time-cb-${safeLocId}-${d}:checked`).forEach(tCb => selectedTimes.push(tCb.value));
+                            daysData[d] = selectedTimes;
+                        }
+                    });
+                    rules[loc] = { days: daysData };
+                }
+            });
+            if(!hasChecked) { showToast('請至少勾選一個地點並設定規則', 'error'); return; }
+
+            const pData = {
+                id: id, image: mainImage, images: finalImages, name: name, category: category, price: price,
+                stock: document.getElementById('edit-stock').value, hasDiscount: document.getElementById('edit-discount-toggle').checked, discountPrice: document.getElementById('edit-discount-price').value,
+                tag: document.getElementById('edit-tag').value, tag2: document.getElementById('edit-tag2').value, desc: document.getElementById('edit-desc').value, 
+                fullStory: document.getElementById('edit-full-story').value, allergens: document.getElementById('edit-allergens').value, storageNotice: document.getElementById('edit-storage').value,
+                active: document.getElementById('edit-active').checked, isPreorder: isPreorder, pickupRules: rules, preorderRules: preorderRules
+            };
+
+            const existingIdx = appData.products.findIndex(x => x.id === id);
+            if (existingIdx > -1) appData.products[existingIdx] = pData; else appData.products.push(pData);
+            closeModal('product-editor-modal'); renderAdminProducts(); showToast('商品已暫存至記憶體', 'info');
+        }
+
+        function deleteProduct(id) { document.getElementById('delete-target-id').value = id; document.getElementById('delete-confirm-modal').classList.remove('hidden'); document.getElementById('delete-confirm-modal').classList.add('flex'); }
+        function confirmDeleteProduct() { appData.products = appData.products.filter(x => x.id !== document.getElementById('delete-target-id').value); renderAdminProducts(); closeModal('delete-confirm-modal'); showToast('商品已刪除', 'info'); }
+
+        async function saveAdminSettings() {
+            showLoading(true);
+            const payload = {
+                config: { 
+                    notice: document.getElementById('admin-notice').value, noticeAlign: document.getElementById('admin-notice-align').value, 
+                    promo: document.getElementById('admin-promo').value, promoAlign: document.getElementById('admin-promo-align').value, 
+                    terms: document.getElementById('admin-terms').value, termsAlign: document.getElementById('admin-terms-align').value,
+                    guide: document.getElementById('admin-guide').value, guideAlign: document.getElementById('admin-guide-align').value
+                },
+                products: appData.products
+            };
+            try {
+                const res = await fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify({ action: 'updateProducts', data: payload }) });
+                const json = await res.json();
+                if(json.status === 'success') { appData = payload; localStorage.setItem('wucafe_menu_cache', JSON.stringify(appData)); showToast('設定已成功上傳', 'info'); } 
+                else throw new Error(json.message);
+            } catch (error) { showToast('儲存失敗', 'error'); } finally { showLoading(false); }
+        }
+
+        function showLoading(show) {
+            const el = document.getElementById('global-loading');
+            if (show) { el.style.display = 'flex'; void el.offsetWidth; el.style.opacity = '1'; } 
+            else { el.style.opacity = '0'; setTimeout(() => el.style.display = 'none', 300); }
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container'); const toast = document.createElement('div');
+            let bg = 'bg-stone-800', icon = 'fa-info-circle text-blue-400';
+            if (type === 'error') { bg = 'bg-red-50 text-red-700 border border-red-200'; icon = 'fa-triangle-exclamation text-red-500'; }
+            if (type === 'warning') { bg = 'bg-amber-50 text-amber-700 border border-amber-200'; icon = 'fa-circle-exclamation text-amber-500'; }
+            if (type === 'info') { bg = 'bg-stone-800 text-white shadow-lg'; icon = 'fa-check-circle text-green-400'; }
+            toast.className = `${bg} px-4 py-3 rounded-xl flex items-center gap-3 text-xs animate-fade-in pointer-events-auto transform transition-all duration-300 translate-y-[-20px] opacity-0 z-50`;
+            toast.innerHTML = `<i class="fa-solid ${icon}"></i> <span class="font-medium tracking-wide">${message}</span>`;
+            container.appendChild(toast);
+            setTimeout(() => { toast.classList.remove('translate-y-[-20px]', 'opacity-0'); }, 10);
+            setTimeout(() => { toast.classList.add('opacity-0', 'scale-95'); setTimeout(() => toast.remove(), 300); }, 3000);
+        }
+
+        function getMockData() {
+            return {
+                config: { 
+                    notice: '歡迎來到悟Coffee，所有商品均為接單現做', noticeAlign: 'text-center', 
+                    promo: '🎉 歡慶開幕優惠中！單筆滿 $5000 免運！', promoAlign: 'text-center', 
+                    terms: '1. 本店商品皆為接單後現做\n2. 取貨當日若未出現恕不退款', termsAlign: 'text-left',
+                    guide: '【訂購說明與須知】\n1. 為了保持新鮮度，本店甜點皆採接單後排單製作。\n2. 取貨當日若無故未前來，為保障雙方權益，恕不退款。\n3. 若選用宅配服務，運送過程中如有輕微碰撞風險屬正常現象，敬請見諒。', guideAlign: 'text-left'
+                },
+                products: [
+                    {
+                        id: 'P001', 
+                        image: 'https://placehold.co/400x400/E8E4DF/4A4036?text=Matcha+Cake+1', 
+                        images: ['https://placehold.co/400x400/E8E4DF/4A4036?text=Matcha+1', 'https://placehold.co/400x400/E8E4DF/4A4036?text=Matcha+2', 'https://placehold.co/400x400/E8E4DF/4A4036?text=Matcha+3'], 
+                        name: '經典小山園抹茶生乳捲', category: '常溫蛋糕', price: '450', stock: '10', hasDiscount: true, discountPrice: '380', tag: '人氣必點', tag2:'', 
+                        desc: '選用日本進口小山園抹茶粉，濃郁不苦澀。蛋糕體濕潤柔軟。', 
+                        fullStory: '選用日本進口小山園抹茶粉，濃郁不苦澀。\n蛋糕體濕潤柔軟，入口即化，帶有淡淡的蜂蜜香氣。\n內餡使用法國伊斯尼鮮奶油，輕盈不膩口，完美平衡抹茶的微苦，是本店回購率第一的招牌甜點。',
+                        allergens: '本產品含蛋、牛奶、小麥粉',
+                        storageNotice: '建議冷藏保存 3 天，請勿離開冷藏超過 1 小時',
+                        active: true, isPreorder: false,
+                        pickupRules: {
+                            '福建店': { days: { "1": ["14:30-15:30", "15:30-16:30"], "2": ["14:30-15:30", "15:30-16:30"], "3": ["14:30-15:30", "15:30-16:30"], "4": ["14:30-15:30", "15:30-16:30"], "5": ["14:30-15:30", "15:30-16:30"] } },
+                            '建豐店工作室': { days: { "0": ["09:30-10:30", "10:30-11:30"], "1": ["09:30-10:30", "10:30-11:30"], "2": ["09:30-10:30", "10:30-11:30"], "3": ["09:30-10:30", "10:30-11:30"] } }
+                        }
+                    },
+                    {
+                        id: 'P002', 
+                        image: 'https://placehold.co/400x400/E8E4DF/4A4036?text=Tart', 
+                        images: ['https://placehold.co/400x400/E8E4DF/4A4036?text=Tart'], 
+                        name: '法式香草焦糖布丁塔', category: '精緻塔類', price: '180', stock: '', hasDiscount: false, discountPrice: '', tag: '', tag2:'', 
+                        desc: '手工捏製酥脆塔皮，濃郁香草內餡。', 
+                        fullStory: '手工捏製酥脆塔皮，搭配香草籽與手煮焦糖，口感滑順香濃。',
+                        allergens: '本產品含蛋、牛奶',
+                        storageNotice: '冷藏保存 2 天',
+                        active: true, isPreorder: false,
+                        pickupRules: { '福建店': { days: { "1": ["14:30-15:30", "15:30-16:30"], "2": ["14:30-15:30", "15:30-16:30"], "3": ["14:30-15:30", "15:30-16:30"], "4": ["14:30-15:30", "15:30-16:30"], "5": ["14:30-15:30", "15:30-16:30"] } } }
+                    }
+                ]
+            };
+        }
+    </script>
+</body>
+</html>
